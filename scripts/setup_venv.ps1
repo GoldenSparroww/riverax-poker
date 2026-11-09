@@ -40,6 +40,6 @@ if (-not (Test-Path '.venv')) {
     if ($LASTEXITCODE -ne 0) { exit 1 }
 }
 
-& $venvPy -m pip install -q -r test/requirements.txt
+& $venvPy -m pip install -q -r tests/requirements.txt -r app/client/requirements.txt
 if ($LASTEXITCODE -ne 0) { exit 1 }
 New-Item -ItemType File -Force '.venv\.ready' | Out-Null

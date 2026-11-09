@@ -28,5 +28,5 @@ if [ ! -d .venv ]; then
     "$PY" -m venv .venv
 fi
 
-.venv/bin/python -m pip install -q -r test/requirements.txt
+.venv/bin/python -m pip install -q -r tests/requirements.txt -r app/client/requirements.txt
 touch .venv/.ready

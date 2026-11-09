@@ -70,3 +70,6 @@ docs/*/*.toc
 docs/*/*.gz
 
 tmp/
+build/
+dist/
+*.spec
