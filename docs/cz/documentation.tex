@@ -1,0 +1,81 @@
+\documentclass[10pt, a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[czech]{babel}
+\usepackage{csquotes}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+
+\usepackage{float}
+\usepackage{caption}
+\usepackage{nameref}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+\usepackage[
+left=30mm,
+right=30mm,
+top=40mm,
+bottom=30mm,
+]{geometry}
+\usepackage{todonotes}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{xcolor}
+
+% Kapitoly bez velkého záhlaví "Kapitola N"
+\titleformat{\chapter}{\normalfont\huge\bfseries}{\thechapter}{1em}{}
+\titlespacing*{\chapter}{0pt}{0pt}{20pt}
+
+% Kód (jen ASCII, listings s pdflatexem neumí UTF-8)
+\lstset{
+	basicstyle=\ttfamily\small,
+	columns=fullflexible,
+	keepspaces=true,
+	frame=single,
+	framerule=0.3pt,
+	rulecolor=\color{gray},
+	xleftmargin=2mm,
+	xrightmargin=2mm,
+	showstringspaces=false,
+	breaklines=true,
+}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\begin{document}
+	\sloppy % dlouhe nazvy v \code{} jinak pretekaji okraj
+	
+	\pagenumbering{arabic}
+	\thispagestyle{empty}
+	
+	\begin{titlepage}
+		\centering
+		
+		{\Large KIV/UPS -- Úvod do počítačových sítí} \\[0.5cm]
+		{\Large Semestrální práce} \\[2.5cm]
+		
+		{\huge \bfseries Riverax Poker: No-Limit Texas Hold'em} \\[0.3cm]
+		{\Large Karetní hra pro více hráčů} \\[0cm]
+		
+		\vfill
+		
+		\begin{flushleft} \small
+			Jméno: Jan Kopačka \\
+			Osobní číslo: A24B0346P  \\
+			Email: jankop@students.zcu.cz \\
+			Datum: \today
+		\end{flushleft}
+		
+	\end{titlepage}
+	
+	\setcounter{page}{2}
+	
+	\tableofcontents
+	\newpage
+	
+	\chapter{Úvod}
+	
+	Lorem ipsum
+	
+\end{document}

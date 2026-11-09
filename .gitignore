@@ -63,3 +63,10 @@ obj/
 __pycache__/
 .pytest_cache/
 .venv/
+
+docs/*/*.log
+docs/*/*.aux
+docs/*/*.toc
+docs/*/*.gz
+
+tmp/
