@@ -1,5 +1,5 @@
 CC = gcc
-CFLAGS += -Wall -Wextra -std=c11 -pedantic -g -I$(SERVER_DIR)/include -MMD -MP
+CFLAGS += -Wall -Wextra -std=c11 -pedantic -g -I$(SRC_DIR) -MMD -MP
 NAME = riverax_server
 CLIENT_NAME = riverax_client
 
@@ -19,7 +19,6 @@ ifeq ($(OS),Windows_NT)
     EXE       = $(BIN_DIR)/$(NAME).exe
     CLIENT_EXE = $(CLIENT_BIN_DIR)/$(CLIENT_NAME).exe
     COPY      = copy /Y "$(subst /,\,$(1))" "$(subst /,\,$(2))" >nul
-    RUN_CMD   = $(subst /,\,$(BIN_DIR))\$(NAME).exe
     VENV_PY   = .venv/Scripts/python.exe
     SETUP_VENV = powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup_venv.ps1
     MKDIR     = if not exist "$(1)" mkdir "$(1)"
@@ -29,7 +28,6 @@ else
     EXE       = $(BIN_DIR)/$(NAME)
     CLIENT_EXE = $(CLIENT_BIN_DIR)/$(CLIENT_NAME)
     COPY      = cp -f "$(1)" "$(2)"
-    RUN_CMD   = ./$(EXE)
     VENV_PY   = .venv/bin/python
     SETUP_VENV = sh scripts/setup_venv.sh
     MKDIR     = mkdir -p "$(1)"
@@ -37,34 +35,31 @@ else
     RMPYCACHE = find $(TEST_DIR) -type d -name __pycache__ -prune -exec rm -rf {} +
 endif
 
-SRCS = $(wildcard $(SRC_DIR)/*.c)
+# Moduly v podadresarich (az 3 urovne pod src/)
+SRCS = $(wildcard $(SRC_DIR)/*.c $(SRC_DIR)/*/*.c $(SRC_DIR)/*/*/*.c $(SRC_DIR)/*/*/*/*.c)
 OBJS = $(patsubst $(SRC_DIR)/%.c,$(OBJ_DIR)/%.o,$(SRCS))
 DEPS = $(OBJS:.o=.d)
 
-.PHONY: build build-server build-client dist run test clean clear
+.PHONY: build build-server build-client test clear
 
 build: build-server build-client
+	$(call MKDIR,$(DIST_DIR))
+	$(call COPY,$(EXE),$(DIST_DIR)/)
+	$(call COPY,$(CLIENT_EXE),$(DIST_DIR)/)
 
 build-server: $(EXE)
 
 build-client: $(CLIENT_EXE)
 
-dist: build
-	$(call MKDIR,$(DIST_DIR))
-	$(call COPY,$(EXE),$(DIST_DIR)/)
-	$(call COPY,$(CLIENT_EXE),$(DIST_DIR)/)
-
 $(EXE): $(OBJS) | $(BIN_DIR)
 	$(CC) $(OBJS) -o $@
 
-$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR)
+$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
+	$(call MKDIR,$(dir $@))
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BIN_DIR) $(OBJ_DIR):
+$(BIN_DIR):
 	$(call MKDIR,$@)
-
-run: $(EXE)
-	$(RUN_CMD)
 
 VENV_READY = .venv/.ready
 
@@ -77,9 +72,7 @@ $(CLIENT_EXE): $(CLIENT_DIR)/main.py $(VENV_READY)
 test: build-server $(VENV_READY)
 	$(VENV_PY) -m pytest $(TEST_DIR) -v
 
-clear: clean
-
-clean:
+clear:
 	$(call RMDIR,$(BIN_DIR))
 	$(call RMDIR,$(OBJ_DIR))
 	$(call RMDIR,$(CLIENT_BIN_DIR))

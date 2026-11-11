@@ -1,7 +1,8 @@
 #include <stdio.h>
-#include "../include/add.h"
+#include "add/add.h"
 
-int main() {
+int main(void) {
     int num = add(5);
     printf("Hello world! (#%d)\n", num);
+    return 0;
 }

@@ -1,0 +1,72 @@
+@startuml TCP Connection FSM for Poker
+
+' Pohled jednoho hráče na relaci. Stav DISCONNECTED je stav hráče, ne TCP spojení.
+' Každé TCP spojení (i nové po výpadku) začíná ve stavu CONNECTED.
+' Potvrzení požadavků (AckMsg) a zprávy, které stav nemění, v grafu nejsou (viz protokol.md).
+
+[*] --> CONNECTED : 'TCP Handshake [Client => Server]'
+
+state CONNECTED
+state LOBBY_WAITING
+state LOBBY_READY
+state DISCONNECTED
+
+' Přihlášení a opuštění před vstupem do hry
+CONNECTED --> LOBBY_WAITING : 'NicknameMsg(name) [C => S]'
+CONNECTED --> CONNECTED : 'ErrorMsg (neplatný/obsazený nick) [S => C]'
+LOBBY_WAITING --> [*] : 'CorrectQuitMsg [C => S]'
+
+' Lobby: výběr a vstup do místnosti (LOBBY_WAITING nese atribut "místnost: žádná / id")
+LOBBY_WAITING --> LOBBY_WAITING : 'RoomsMsg / RoomListMsg [C => S]'
+LOBBY_WAITING --> LOBBY_WAITING : 'JoinMsg(roomId) [C => S]'
+LOBBY_WAITING --> LOBBY_WAITING : 'LeaveMsg [C => S]'
+
+' Připravenost (mimo IN_GAME, hra ještě neběží)
+LOBBY_WAITING --> LOBBY_READY : 'ReadyMsg(buy_in) [C => S]'
+LOBBY_READY --> LOBBY_WAITING : 'ReadyCancelMsg [C => S]'
+
+' Množina stavů, ze kterých lze vypadnout (ConnectionLost) nebo odejít (ForcedQuit)
+state IN_GAME {
+    state HAND_WAITING
+    state HAND_DECISION
+    state HAND_FOLDED
+    state HAND_FINISH : Showdown = TRUE/FALSE
+    state GAME_LOST
+    state GAME_WON
+
+    HAND_WAITING --> HAND_DECISION : 'YourTurnMsg [nick == you] [S => C]'
+    HAND_DECISION --> HAND_WAITING : 'ActionMsg(Check/Call/Raise) [C => S]'
+    HAND_DECISION --> HAND_DECISION : 'ActionErrorMsg [S => C]'
+    HAND_DECISION --> HAND_FOLDED : 'ActionMsg(Fold) [C => S]'
+    HAND_DECISION --> HAND_FOLDED : 'Timeout 30 s (auto FOLD)'
+    HAND_DECISION --> HAND_WAITING : 'Timeout 30 s (auto CHECK, je-li možný)'
+    HAND_FOLDED --> HAND_FINISH : 'HandEndMsg [S => C]'
+    HAND_WAITING --> HAND_FINISH : 'HandEndMsg [S => C]'
+    HAND_FINISH --> HAND_WAITING : 'NewHandMsg [S => C]'
+    HAND_FINISH --> GAME_LOST : 'BustedMsg [hra pokračuje bez tebe] [S => C]'
+    HAND_FINISH --> GAME_LOST : 'GameEndMsg [winner != you] [S => C]'
+    HAND_FINISH --> GAME_WON : 'GameEndMsg [winner == you] [S => C]'
+}
+
+' Začátek hry: stav hráče je vždy HAND_WAITING, do HAND_DECISION ho pustí až YourTurnMsg
+LOBBY_READY --> HAND_WAITING : 'GameStartMsg [If all ready] [S => C]'
+
+GAME_LOST --> LOBBY_WAITING : 'GameEndedMsg [S => C]'
+GAME_WON --> LOBBY_WAITING : 'GameEndedMsg [S => C]'
+
+' Odchod z běžící hry (hráč zůstává přihlášen, vrací se do lobby bez místnosti)
+IN_GAME --> LOBBY_WAITING : 'ForcedQuitMsg [C => S]'
+
+' Výpadek spojení a návrat do původního pod-stavu
+IN_GAME --> DISCONNECTED : 'ConnectionLost (ostatním DisconnectMsg)'
+DISCONNECTED --> CONNECTED : 'Nové TCP spojení [klient se připojuje sám]'
+CONNECTED --> IN_GAME[H] : 'ReconnectMsg(nick) [C => S] / StateMsg [S => C] (ostatním ReconnectedMsg)'
+CONNECTED --> CONNECTED : 'ErrorMsg (není co obnovit) [S => C]'
+DISCONNECTED --> [*] : 'ReconnectTimeout 60 s (ostatním PlayerRemovedMsg)'
+
+note right of DISCONNECTED
+  Výpadek mimo IN_GAME (CONNECTED, LOBBY_*)
+  relaci ukončí. Hráč se přihlásí znovu.
+end note
+
+@enduml
