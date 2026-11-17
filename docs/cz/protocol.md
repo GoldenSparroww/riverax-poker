@@ -53,7 +53,7 @@ PKR;NazevZpravy;arg1;arg2;...\n
 - `PKR` je magic prefix.
 - Argumenty se oddělují `;`, položky seznamu `,`, dvojice (části položky) `:`.
 - Kódování ASCII (tisknutelné znaky 0x20–0x7E), max. 512 znaků včetně `\n` u zpráv od klienta a 4096 znaků u zpráv od serveru (kvůli seznamu místností a `StateMsg`).
-- Znaky `;` `,` `:` `\n` se v datech nevyskytují. Klient nikdy neposílá volný text, jen hodnoty z níže uvedených typů, proto escapování není potřeba. Texty v `ErrorMsg` a `ActionErrorMsg` generuje server a tyto znaky neobsahují.
+- Znaky `;` `,` `:` `\n` se v datech nevyskytují. Klient nikdy neposílá volný text, jen hodnoty z níže uvedených typů, proto escapování není potřeba. Texty v `ErrorMsg` a `ActionErrorMsg` generuje server, jsou **anglicky** a tyto znaky neobsahují. Slouží jen k zobrazení uživateli a do logu, klient se řídí kódem a stavem, ne textem.
 - Argument může být prázdný (dva `;` za sebou, nebo `;` na konci řádku). Je to povoleno jen u argumentů označených jako „může být prázdný".
 - Počet argumentů je pro každou zprávu pevný. Jiný počet je chybný formát.
 - Názvy zpráv jsou case-sensitive.
@@ -199,23 +199,23 @@ Chyba a nevalidní data:
 
 ```
 C: PKR;NicknameMsg;ab
-S: PKR;ErrorMsg;3;neplatna prezdivka
+S: PKR;ErrorMsg;3;invalid nickname
 C: PKR;ActionMsg;RAISE;60
-S: PKR;ErrorMsg;2;zprava ve spatnem stavu
+S: PKR;ErrorMsg;2;message not allowed in this state
 ```
 
 ## 6. Chyby a nevalidní data
 
 ### Kódy `ErrorMsg`
 
-| Kód | Význam                                                              |
-| --- | ------------------------------------------------------------------- |
-| 1   | neplatný formát zprávy (neznámý název, počet nebo typ argumentů)    |
-| 2   | zpráva ve špatném stavu (např. `ActionMsg`, když hráč není na tahu) |
-| 3   | neplatná nebo obsazená přezdívka                                    |
-| 4   | místnost neexistuje / je plná / už v ní běží hra                    |
-| 5   | server je plný                                                      |
-| 6   | není co obnovit (`ReconnectMsg` pro hráče, který není ve stavu `DISCONNECTED`) |
+| Kód | Význam                                                              | Text (příklad)                      |
+| --- | ------------------------------------------------------------------- | ----------------------------------- |
+| 1   | neplatný formát zprávy (neznámý název, počet nebo typ argumentů)    | `invalid message format`            |
+| 2   | zpráva ve špatném stavu (např. `ActionMsg`, když hráč není na tahu) | `message not allowed in this state` |
+| 3   | neplatná nebo obsazená přezdívka                                    | `invalid nickname` / `nickname taken` |
+| 4   | místnost neexistuje / je plná / už v ní běží hra                    | `room not found` / `room is full` / `game already running` |
+| 5   | server je plný                                                      | `server is full`                    |
+| 6   | není co obnovit (`ReconnectMsg` pro hráče, který není ve stavu `DISCONNECTED`) | `nothing to reconnect`   |
 
 ### Reakce serveru na nevalidní vstup
 

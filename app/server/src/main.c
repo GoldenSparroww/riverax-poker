@@ -1,9 +1,19 @@
 #include <signal.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "config/config.h"
 #include "log/log.h"
 #include "arg/arg.h"
+#include "net/net.h"
+
+static volatile sig_atomic_t g_stop = 0;
+
+/* SIGINT/SIGTERM handler, asks the server loop to finish. */
+static void on_stop_signal(int sig) {
+    (void)sig; // handler must have int arg, suppress warinings (unused)
+    g_stop = 1;
+}
 
 int main(int argc, char **argv) {
     config_t cfg;
@@ -31,11 +41,25 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    // writing to a closed socket must not kill the server with a signal 
+    // writing to a closed client socket must not kill the server with a signal recieved
+    // C std, does not tell what happens after "handling", POSIX functions do
+    // With SIG_IGN it does not matter
+    // TODO, try it without / how it would look with POSIX instead C11?
     signal(SIGPIPE, SIG_IGN);
 
-    LOG_INFO("networking is not implemented yet, exiting");
+    // Ctrl+C / kill stop the loop; no SA_RESTART, so poll() wakes up with EINTR
+    // TODO, dig more into `struct sigaction sa`
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_stop_signal;
+    // Dont ignore other signals
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+
+    const int result = net_run(&cfg, &g_stop);
+    LOG_INFO("server stopped");
 
     log_close();
-    return 0;
+    return result == 0 ? 0 : 1;
 }

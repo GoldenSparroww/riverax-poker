@@ -12,12 +12,12 @@ def test_default_config(run_server):
     r = run_server("--check-config")
     assert r.returncode == 0
     assert "0.0.0.0:10000" in r.stdout
-    assert "rooms: 3 (built-in defaults)" in r.stdout
+    assert "rooms: 1 (built-in defaults)" in r.stdout
     assert "configuration OK" in r.stdout
 
 
 def test_custom_arguments_are_applied(run_server):
-    r = run_server("--check-config", "--ip", "127.0.0.1", "--port", "12345",
+    r = run_server("--check-config", "--ip4", "127.0.0.1", "--port", "12345",
                    "--max-players", "8", "--turn-timeout", "2", "--seed", "7")
     assert r.returncode == 0
     assert "127.0.0.1:12345" in r.stdout
@@ -31,8 +31,8 @@ def test_custom_arguments_are_applied(run_server):
     ["--port", "70000"],
     ["--port", "abc"],
     ["--port"],
-    ["--ip", "999.1.1.1"],
-    ["--ip", "localhost"],
+    ["--ip4", "999.1.1.1"],
+    ["--ip4", "localhost"],
     ["--max-players", "0"],
     ["--ping-interval", "10", "--silence-timeout", "10"],
     ["--unknown"],

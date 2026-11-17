@@ -140,7 +140,7 @@ void config_print_usage(const char *prog) {
         "  --port N               TCP port (default %d)\n"
         "  --max-players N        total player limit of the server (default %d)\n"
         "  --rooms-file FILE      rooms definition, one room per line:\n"
-        "                         'buy_in max_players sb bb' (default: 3 built-in rooms)\n"
+        "                         'buy_in max_players sb bb'\n"
         "  --log-file FILE        also append the log to FILE\n"
         "  --ping-interval S      seconds between pings (default %d)\n"
         "  --silence-timeout S    seconds of silence = connection lost (default %d)\n"

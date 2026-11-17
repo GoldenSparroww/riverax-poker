@@ -1,5 +1,8 @@
 #include <errno.h>
 #include <stdlib.h>
+#include <time.h>
+
+#include "helper/helper.h"
 
 int parse_number_range(const char *s, long min, long max, long *out) {
     char *end;
@@ -13,4 +16,11 @@ int parse_number_range(const char *s, long min, long max, long *out) {
         return -1;
     *out = v;
     return 0;
+}
+
+int64_t time_now_ms(void) {
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
