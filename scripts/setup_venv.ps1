@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $MinMajor = 3
-$MinMinor = 12
+$MinMinor = 10
 Set-Location (Join-Path $PSScriptRoot '..')
 
 $check = "import sys; sys.exit(0 if sys.version_info >= ($MinMajor, $MinMinor) else 1)"
@@ -24,7 +24,7 @@ if ((Test-Path '.venv') -and -not (Test-Py @($venvPy))) {
 
 if (-not (Test-Path '.venv')) {
     $candidates = @(
-        @('py', '-3.14'), @('py', '-3.13'), @('py', '-3.12'),
+        @('py', '-3.14'), @('py', '-3.13'), @('py', '-3.12'), @('py', '-3.11'), @('py', '-3.10'),
         @('python3'), @('python')
     )
     $found = $null

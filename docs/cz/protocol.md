@@ -1,19 +1,19 @@
 # Aplikační protokol – Poker (Texas Hold'em No-Limit) přes TCP
 
-Návrh. Názvy zpráv odpovídají stavovému diagramu `state_machine.puml`. Pravidla hry a rozhodnutí, která z protokolu nevyplývají, jsou v `rozhodnuti_o_pravidlech.md`.
+Návrh. Názvy zpráv odpovídají stavovému diagramu `state_machine.puml`. Pravidla hry a rozhodnutí, která z protokolu nevyplývají, jsou v `decisions_about_game_rules.md`.
 
 ## 1. Konstanty
 
-Hodnoty jsou pevné součástí protokolu.
+Hodnoty velkými písmeny jsou konstanty z `app/server/src/config/config.h`. Časovače jsou v sekundách. Jde o výchozí hodnoty, pro testy je lze změnit parametry serveru.
 
 | Konstanta               | Hodnota   |
 | ----------------------- | --------- |
 | Minimum hráčů pro hru   | 2         |
-| Interval `PingMsg`      | 5 s       |
-| Ticho = výpadek         | 15 s      |
-| Limit na tah            | 30 s      |
-| Reconnect timeout       | 60 s      |
-| Pauza mezi handami      | 3 s       |
+| Interval `PingMsg`      | `DEFAULT_PING_INTERVAL`     |
+| Ticho = výpadek         | `DEFAULT_SILENCE_TIMEOUT`   |
+| Limit na tah            | `DEFAULT_TURN_TIMEOUT`      |
+| Reconnect timeout       | `DEFAULT_RECONNECT_TIMEOUT` |
+| Pauza mezi handami      | `DEFAULT_HAND_PAUSE`        |
 | Max. délka řádku od klienta | 512 znaků  |
 | Max. délka řádku od serveru | 4096 znaků |
 
@@ -24,20 +24,21 @@ Počet místností a jejich vlastnosti určuje konfigurace serveru, ne protokol.
 | Vlastnost                | Omezení                                      |
 | ------------------------ | -------------------------------------------- |
 | `roomId`                 | pořadí v konfiguraci, od 1                   |
-| `buy_in` (počáteční stack) | `uint`, alespoň 10 × BB                    |
-| Max. hráčů               | 2–6                                          |
-| SB, BB                   | `uint`, 0 < SB < BB                          |
+| `buy_in` (počáteční stack) | `uint`, přesně `BUY_IN_BB` × BB (hráč přisedá vždy s maximem) |
+| Max. hráčů               | `MIN_ROOM_PLAYERS`–`MAX_ROOM_PLAYERS`        |
+| SB                       | `uint`, `MIN_SB`–`MAX_SB`, SB < BB           |
+| BB                       | `uint`, `MIN_BB`–`MAX_BB`                    |
 
 Klient vlastnosti zjistí z `RoomListMsg` (a zapamatuje si je), z `ReadyMsg` ani z her je dál nepřenáší. Blindy jsou v místnosti stále stejné. Za běhu se mění jen aktuální počet hráčů a stav (`WAIT` / `GAME`).
 
-Server načte místnosti ze souboru (výchozí `rooms.conf`, jeden řádek = jedna místnost, formát `buy_in max_hráčů sb bb`), nebo použije vestavěnou výchozí sadu. Počet místností je omezen délkou `RoomListMsg` (přibližně 100). Limit hráčů serveru, IP a port jsou parametry spuštění.
+Server načte místnosti ze souboru zadaného parametrem `--rooms-file` (jeden řádek = jedna místnost, formát `buy_in max_hráčů sb bb`, prázdné řádky a řádky začínající `#` se přeskakují), nebo použije vestavěnou výchozí sadu. Místností je nejvýše `MAX_ROOMS`. Limit hráčů serveru, IP a port jsou parametry spuštění.
 
 Příklad `rooms.conf`:
 
 ```
-1000 6 10 20
-2000 4 25 50
-500 2 5 10
+2000 6 10 20
+5000 4 25 50
+1000 2 5 10
 ```
 
 ## 2. Formát zprávy
@@ -159,7 +160,7 @@ Hráč `honza` je dealer a small blind, `petr` big blind. Řádky označené `S�
 C: PKR;NicknameMsg;honza
 S: PKR;NicknameOkMsg
 C: PKR;RoomsMsg
-S: PKR;RoomListMsg;1:0:6:WAIT:1000:10:20,2:0:4:WAIT:2000:25:50,3:0:2:WAIT:500:5:10
+S: PKR;RoomListMsg;1:0:6:WAIT:2000:10:20,2:0:4:WAIT:5000:25:50,3:0:2:WAIT:1000:5:10
 C: PKR;JoinMsg;1
 S: PKR;AckMsg
 S: PKR;RoomInfoMsg;1;honza:0
@@ -168,28 +169,28 @@ S: PKR;AckMsg
 S: PKR;RoomInfoMsg;1;honza:1
    ... petr se připojí a je ready ...
 S: PKR;RoomInfoMsg;1;honza:1,petr:1
-S→honza: PKR;GameStartMsg;honza;honza:1000,petr:1000;AS,KD
-S→petr:  PKR;GameStartMsg;honza;honza:1000,petr:1000;7C,2H
-S: PKR;PlayerActionMsg;honza;SB;10;990;10
-S: PKR;PlayerActionMsg;petr;BB;20;980;30
+S→honza: PKR;GameStartMsg;honza;honza:2000,petr:2000;AS,KD
+S→petr:  PKR;GameStartMsg;honza;honza:2000,petr:2000;7C,2H
+S: PKR;PlayerActionMsg;honza;SB;10;1990;10
+S: PKR;PlayerActionMsg;petr;BB;20;1980;30
 S: PKR;YourTurnMsg;honza;10;40;30
 C(honza): PKR;ActionMsg;RAISE;60
 S: PKR;AckMsg
-S: PKR;PlayerActionMsg;honza;RAISE;60;940;80
+S: PKR;PlayerActionMsg;honza;RAISE;60;1940;80
 S: PKR;YourTurnMsg;petr;40;100;30
 C(petr): PKR;ActionMsg;FOLD
 S: PKR;AckMsg
-S: PKR;PlayerActionMsg;petr;FOLD;20;980;80
+S: PKR;PlayerActionMsg;petr;FOLD;20;1980;80
 S: PKR;HandEndMsg;0;honza:80;
-   ... pauza 3 s ...
-S→honza: PKR;NewHandMsg;petr;honza:1020,petr:980;QH,QD
+   ... pauza DEFAULT_HAND_PAUSE ...
+S→honza: PKR;NewHandMsg;petr;honza:2020,petr:1980;QH,QD
 ```
 
 Reconnect hráče `petr` (nové TCP spojení):
 
 ```
 C: PKR;ReconnectMsg;petr
-S→petr: PKR;StateMsg;1;10;20;honza;petr;80;;7C,2H;honza:940:60:ACTIVE,petr:980:20:ACTIVE
+S→petr: PKR;StateMsg;1;10;20;honza;petr;80;;7C,2H;honza:1940:60:ACTIVE,petr:1980:20:ACTIVE
 S→petr: PKR;YourTurnMsg;petr;40;100;30
 S→ostatním: PKR;ReconnectedMsg;petr
 ```
@@ -233,13 +234,13 @@ S: PKR;ErrorMsg;2;zprava ve spatnem stavu
 
 ## 7. Spojení a výpadky
 
-- Server posílá `PingMsg` každých 5 s všem spojením (v každém stavu), klient odpovídá `PongMsg`. Klient také považuje spojení za ztracené, pokud 15 s nepřišla žádná zpráva od serveru.
-- Za aktivitu se počítá jakákoli přijatá platná zpráva, nejen `PongMsg`. Po 15 s bez aktivity nebo při pádu TCP spojení server spojení zavře.
-- **Mimo hru** (CONNECTED, LOBBY_WAITING, LOBBY_READY) zavření spojení ukončí relaci: hráč je odstraněn z místnosti a lobby, nick se uvolní. Klient se přihlásí znovu. Pokud server ještě drží staré spojení se stejným nickem (do 15 s), odpoví `ErrorMsg` 3 a klient to zkusí později.
+- Server posílá `PingMsg` každých `DEFAULT_PING_INTERVAL` všem spojením (v každém stavu), klient odpovídá `PongMsg`. Klient také považuje spojení za ztracené, pokud `DEFAULT_SILENCE_TIMEOUT` nepřišla žádná zpráva od serveru.
+- Za aktivitu se počítá jakákoli přijatá platná zpráva, nejen `PongMsg`. Po `DEFAULT_SILENCE_TIMEOUT` bez aktivity nebo při pádu TCP spojení server spojení zavře.
+- **Mimo hru** (CONNECTED, LOBBY_WAITING, LOBBY_READY) zavření spojení ukončí relaci: hráč je odstraněn z místnosti a lobby, nick se uvolní. Klient se přihlásí znovu. Pokud server ještě drží staré spojení se stejným nickem (do `DEFAULT_SILENCE_TIMEOUT`), odpoví `ErrorMsg` 3 a klient to zkusí později.
 - **Ve hře** (IN_GAME) se hráč stává `DISCONNECTED`, ostatní dostanou `DisconnectMsg`. Klient se sám připojí novým TCP spojením a pošle `ReconnectMsg`. Server novému spojení přiřadí hráče podle nicku, pošle `StateMsg` a ostatním `ReconnectedMsg`. Je-li hráč na tahu, následuje `YourTurnMsg`.
-- `ReconnectMsg` je přijata jen pro hráče ve stavu `DISCONNECTED`. Pokud server výpadek ještě nezjistil (až 15 s), odpoví `ErrorMsg` 6. Klient to opakuje každé 2–3 s, každý pokus novým TCP spojením, nejvýše po dobu reconnect timeoutu.
-- Po 60 s bez návratu je hráč vyřazen, ostatní dostanou `PlayerRemovedMsg`. Zbude-li jediný hráč, hra končí.
-- Na tah má hráč 30 s. Po vypršení server provede za hráče `CHECK`, je-li možný, jinak `FOLD`, a pošle ostatním příslušnou `PlayerActionMsg`.
+- `ReconnectMsg` je přijata jen pro hráče ve stavu `DISCONNECTED`. Pokud server výpadek ještě nezjistil (až `DEFAULT_SILENCE_TIMEOUT`), odpoví `ErrorMsg` 6. Klient to opakuje každé 2–3 s, každý pokus novým TCP spojením, nejvýše po dobu `DEFAULT_RECONNECT_TIMEOUT`.
+- Po `DEFAULT_RECONNECT_TIMEOUT` bez návratu je hráč vyřazen, ostatní dostanou `PlayerRemovedMsg`. Zbude-li jediný hráč, hra končí.
+- Na tah má hráč `DEFAULT_TURN_TIMEOUT`. Po vypršení server provede za hráče `CHECK`, je-li možný, jinak `FOLD`, a pošle ostatním příslušnou `PlayerActionMsg`.
 - Odpovědi na požadavky a události jsou doručovány v pořadí vzniku (TCP). Klient může odeslat další požadavek před přijetím odpovědi.
 
 ## 8. Co se z diagramu nedá vyčíst
@@ -256,11 +257,11 @@ S: PKR;ErrorMsg;2;zprava ve spatnem stavu
 10. **Reconnect.** Hráč, který se vrací, je na straně serveru nové spojení ve stavu `CONNECTED`. Po `StateMsg` se klient ocitne v pod-stavu podle `StateMsg`: `OUT` → `GAME_LOST`, `FOLDED` → `HAND_FOLDED`, ostatní → `HAND_WAITING`, a je-li na tahu, přijde `YourTurnMsg`. Vlastnosti místnosti, které si klient po svém pádu nepamatuje, nese `StateMsg` (`roomId`, `sb`, `bb`).
 11. **Vlastní stav `DISCONNECTED`.** Hráč v něm nemá žádné TCP spojení. Klient obnovuje spojení sám, uživatel nezasahuje.
 12. **Výpadek mimo hru** nemá obnovu: relace končí a klient se přihlašuje znovu.
-13. **Časovače** (`Ping`, 15 s ticha, 30 s na tah, 60 s reconnect) jsou řízeny serverem. Klient je neodesílá.
+13. **Časovače** (`Ping`, ticho, tah, reconnect; viz sekce 1) jsou řízeny serverem. Klient je neodesílá.
 
 ### Poznámka k úplnosti diagramu
 
-Všechny stavy z `protokol.md` jsou v `state_machine.puml` obsažené. Zprávy v diagramu chybí tyto:
+Všechny stavy z `protocol.md` jsou v `state_machine.puml` obsažené. Zprávy v diagramu chybí tyto:
 
 - `PongMsg`
 - `PingMsg`

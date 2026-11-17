@@ -2,7 +2,7 @@
 
 ' Pohled jednoho hráče na relaci. Stav DISCONNECTED je stav hráče, ne TCP spojení.
 ' Každé TCP spojení (i nové po výpadku) začíná ve stavu CONNECTED.
-' Potvrzení požadavků (AckMsg) a zprávy, které stav nemění, v grafu nejsou (viz protokol.md).
+' Potvrzení požadavků (AckMsg) a zprávy, které stav nemění, v grafu nejsou (viz protocol.md).
 
 [*] --> CONNECTED : 'TCP Handshake [Client => Server]'
 

@@ -1,0 +1,10 @@
+{
+  "recommendations": [
+    "streetsidesoftware.code-spell-checker",
+    "ms-vscode.hexeditor",
+    "mcu-debug.memory-view",
+    "jebbs.plantuml",
+    "well-ar.plantuml",
+    "ms-vscode.cpp-devtools"
+  ]
+}

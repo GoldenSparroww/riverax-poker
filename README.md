@@ -1,0 +1,3 @@
+server linux
+
+client multiplatform
