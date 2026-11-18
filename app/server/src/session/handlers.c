@@ -1,0 +1,32 @@
+#include "session/handlers.h"
+#include "log/log.h"
+#include "net/msg.h"
+#include "session/player.h"
+#include "session/session.h"
+
+int handle_pong(conn_t *c, char **args) {
+    (void)c;
+    (void)args;
+    return 0;
+}
+
+int handle_nickname(conn_t *c, char **args) {
+    const char *const nick = args[0];
+
+    if (!msg_is_valid_nick(nick))
+        return session_reject(c, ERR_NICK, ERR_TXT_NICK_INVALID);
+    if (player_find(nick) != NULL)
+        return session_reject(c, ERR_NICK, ERR_TXT_NICK_TAKEN);
+
+    player_t *const p = player_add(nick, c);
+    if (p == NULL) {
+        // cannot happen now: there are more player slots than connections
+        LOG_ERROR("no free player slot");
+        return session_reject(c, ERR_SERVER_FULL, ERR_TXT_SERVER_FULL);
+    }
+
+    p->state = ST_LOBBY_WAITING;
+    LOG_INFO("conn #%d: logged in as '%s'", c->id, p->nick);
+    session_send(c, "NicknameOkMsg");
+    return 0;
+}

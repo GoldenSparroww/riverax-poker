@@ -171,7 +171,11 @@ static void accept_all(int listen_fd) {
         if (c == NULL) {
             LOG_WARN("connection from %s:%d rejected: server full", ip, ntohs(addr.sin_port));
             // best effort, a fresh socket has an empty send buffer
-            if (send(fd, MSG_SERVER_FULL, sizeof MSG_SERVER_FULL - 1, MSG_NOSIGNAL) < 0)
+            char msg[64];
+            const int len = snprintf(
+                msg, sizeof msg, MSG_PREFIX "ErrorMsg;%d;%s\n", ERR_SERVER_FULL, ERR_TXT_SERVER_FULL
+            );
+            if (send(fd, msg, (size_t)len, MSG_NOSIGNAL) < 0)
                 LOG_DEBUG("cannot send server-full error: %s", strerror(errno));
             close(fd);
             continue;

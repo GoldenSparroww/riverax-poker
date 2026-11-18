@@ -1,3 +1,4 @@
+import os
 import socket
 import subprocess
 import time
@@ -6,6 +7,23 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+
+# `make test-valgrind`: every server runs under valgrind, memory errors and leaks fail the test
+VALGRIND = os.environ.get("VALGRIND") == "1"
+VALGRIND_ERROR = 99  # exit code of valgrind when it found an error
+
+
+def server_cmd(binary: Path, args, vg_log: Path) -> list:
+    cmd = [str(binary), *map(str, args)]
+    if VALGRIND:
+        cmd = ["valgrind", "--leak-check=full", f"--error-exitcode={VALGRIND_ERROR}",
+               f"--log-file={vg_log}", *cmd]
+    return cmd
+
+
+def check_valgrind(returncode: int, vg_log: Path) -> None:
+    if VALGRIND and returncode == VALGRIND_ERROR:
+        pytest.fail(f"valgrind found errors:\n{vg_log.read_text()}")
 
 
 @pytest.fixture(scope="session")
@@ -16,16 +34,19 @@ def binary() -> Path:
 
 
 @pytest.fixture
-def run_server(binary):
+def run_server(binary, tmp_path):
     """Runs the server with the given arguments and waits for it to finish."""
 
     def run(*args, timeout=10):
-        return subprocess.run(
-            [str(binary), *map(str, args)],
+        vg_log = tmp_path / "valgrind.log"
+        result = subprocess.run(
+            server_cmd(binary, args, vg_log),
             capture_output=True,
             text=True,
             timeout=timeout,
         )
+        check_valgrind(result.returncode, vg_log)
+        return result
 
     return run
 
@@ -107,20 +128,20 @@ def server(binary, tmp_path):
     def start(*args) -> Server:
         port = _free_port()
         log = tmp_path / f"server{len(procs)}.log"
+        vg_log = tmp_path / f"valgrind{len(procs)}.log"
         proc = subprocess.Popen(
-            [str(binary), "--ip4", "127.0.0.1", "--port", str(port),
-             "--log-file", str(log), *map(str, args)],
+            server_cmd(binary, ["--ip4", "127.0.0.1", "--port", port, "--log-file", log, *args], vg_log),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        procs.append(proc)
+        procs.append((proc, vg_log))
         srv = Server(proc, port, log)
         srv.wait_for_log("listening on")
         return srv
 
     yield start
 
-    for proc in procs:
+    for proc, vg_log in procs:
         if proc.poll() is None:
             proc.terminate()
-            proc.wait(timeout=5)
+        check_valgrind(proc.wait(timeout=10), vg_log)

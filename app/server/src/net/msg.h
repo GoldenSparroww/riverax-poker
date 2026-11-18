@@ -6,8 +6,22 @@
 #define MSG_PREFIX "PKR;"
 #define PREFIX_LEN (sizeof MSG_PREFIX - 1)
 
+// ErrorMsg codes (protocol.md, section 6)
+#define ERR_FORMAT 1       // unknown name, wrong number or type of arguments
+#define ERR_STATE 2        // msg not allowed in the current state
+#define ERR_NICK 3         // invalid or taken nickname
+#define ERR_ROOM 4         // room not found / full / game already running
+#define ERR_SERVER_FULL 5
+#define ERR_RECONNECT 6    // nothing to reconnect
+
+// ErrorMsg texts, English, for display and logs only (the client uses the code)
+#define ERR_TXT_FORMAT "invalid message format"
+#define ERR_TXT_STATE "message not allowed in this state"
+#define ERR_TXT_NICK_INVALID "invalid nickname"
+#define ERR_TXT_NICK_TAKEN "nickname taken"
+#define ERR_TXT_SERVER_FULL "server is full"
+
 #define MSG_PING MSG_PREFIX "PingMsg"
-#define MSG_SERVER_FULL MSG_PREFIX "ErrorMsg;5;server is full\n"
 
 #define MSG_MAX_FIELDS 4  // name + at most 3 args, more is always an invalid format
 #define NICK_MIN_LEN 3

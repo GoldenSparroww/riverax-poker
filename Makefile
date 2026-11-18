@@ -35,7 +35,7 @@ SRCS = $(wildcard $(SRC_DIR)/*.c $(SRC_DIR)/*/*.c $(SRC_DIR)/*/*/*.c $(SRC_DIR)/
 OBJS = $(patsubst $(SRC_DIR)/%.c,$(OBJ_DIR)/%.o,$(SRCS))
 DEPS = $(OBJS:.o=.d)
 
-.PHONY: build build-server test clear
+.PHONY: build build-server test test-valgrind clear
 
 build: build-server
 	$(call MKDIR,$(DIST_DIR))
@@ -61,6 +61,9 @@ $(VENV_READY): $(TEST_DIR)/requirements.txt $(CLIENT_DIR)/requirements.txt scrip
 
 test: build-server $(VENV_READY)
 	$(VENV_PY) -m pytest $(TEST_DIR) -v
+
+test-valgrind: build-server $(VENV_READY)
+	VALGRIND=1 $(VENV_PY) -m pytest $(TEST_DIR) -v
 
 clear:
 	$(call RMDIR,$(BIN_DIR))
