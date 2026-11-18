@@ -23,6 +23,8 @@ typedef enum {
     CONN_CLOSING  // input is ignored, pending output is sent, then the socket is closed
 } conn_state_t;
 
+struct player;  // defined by the session layer, the net layer only stores the pointer
+
 typedef struct {
     conn_state_t state;
     int fd;
@@ -37,6 +39,10 @@ typedef struct {
     size_t in_len;
     char out[NET_OUT_BUF_SIZE];   // queued output not yet accepted by the kernel
     size_t out_len;
+
+    // used only by the session layer, zeroed when the connection is accepted
+    struct player *player;        // logged-in player, NULL = not logged in (CONNECTED)
+    int invalid_count;            // invalid msgs in a row
 } conn_t;
 
 /* Runs the server until *stop becomes non-zero. Returns 0 on clean exit, -1 on error. */

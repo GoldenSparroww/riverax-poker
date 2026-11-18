@@ -30,13 +30,15 @@ def test_silent_client_is_disconnected(server):
 def test_fragmented_and_batched_msgs(server):
     srv = server()
     c = srv.connect()
-    for part in [b"PKR;Po", b"ngMsg\r", b"\nPKR;A\nPKR;B\r\nPK", b"R;", b"C\n"]:
+    # one msg split into parts, '\r' and '\n' in different parts, several msgs in one part
+    parts = [b"PKR;Po", b"ngMsg\r", b"\nPKR;Nickname", b"Msg;hon", b"za\r", b"\nPKR;NicknameMsg;petr\nPK", b"R;PongMsg\n"]
+    for part in parts:
         c.send(part)
         time.sleep(0.05)
-    srv.wait_for_log("received 'PKR;C'")
-    log = srv.log_text()
-    received = [line.split("received ")[1] for line in log.splitlines() if "received " in line]
-    assert received == ["'PKR;PongMsg'", "'PKR;A'", "'PKR;B'", "'PKR;C'"]
+    assert c.recv_msg() == "PKR;NicknameOkMsg"
+    assert c.recv_msg() == "PKR;ErrorMsg;2;message not allowed in this state"  # already logged in
+    srv.wait_for_log("received 'PKR;PongMsg'")
+    assert srv.log_text().count("received 'PKR;PongMsg'") == 2
     assert not c.wait_closed(timeout=0.3)
 
 
@@ -46,7 +48,8 @@ def test_longest_allowed_msg_is_accepted(server):
     msg = b"PKR;" + b"A" * (512 - 5) + b"\n"  # 512 bytes including '\n'
     assert len(msg) == 512
     c.send(msg)
-    srv.wait_for_log("received 'PKR;AAA")
+    # passes the network layer, the parser does not know the msg name
+    assert c.recv_msg() == "PKR;ErrorMsg;1;invalid message format"
     assert not c.wait_closed(timeout=0.3)
 
 

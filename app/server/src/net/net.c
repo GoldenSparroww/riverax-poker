@@ -102,13 +102,13 @@ static void conn_read(conn_t *c) {
             len--;
         msg[len] = '\0';
 
-        const char *const err = check_msg(msg, len, 1);
+        const char *const err = msg_check(msg, len, 1);
         if (err != NULL) {
             net_close(c, err);
             return;
         }
 
-        c->last_activity_ms = time_now_ms();
+        // last_activity_ms is refreshed by the session layer, only valid msgs count
         session_on_msg(c, msg);
     }
 
@@ -121,7 +121,7 @@ static void conn_read(conn_t *c) {
     memmove(c->in, c->in + start, c->in_len);
 
     // is the (potentially incomplete msg) rest trash?
-    const char *const err = check_msg(c->in, c->in_len, 0);
+    const char *const err = msg_check(c->in, c->in_len, 0);
     if (err != NULL)
         net_close(c, err);
     else if (c->in_len == sizeof c->in)

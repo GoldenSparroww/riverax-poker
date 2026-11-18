@@ -47,7 +47,8 @@ int main(int argc, char **argv) {
     // TODO, try it without / how it would look with POSIX instead C11?
     signal(SIGPIPE, SIG_IGN);
 
-    // Ctrl+C / kill stop the loop; no SA_RESTART, so poll() wakes up with EINTR
+    // Ctrl+C / kill stop the loop: poll() returns EINTR and the loop checks g_stop
+    // (Linux never restarts poll(), the flags are cleared mainly for recv()/send())
     // TODO, dig more into `struct sigaction sa`
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
