@@ -61,7 +61,7 @@ Odpojení tak může nejvýše zastavit hru na zbytek `DEFAULT_RECONNECT_TIMEOUT
 | Vstup do běžící hry    | místnost ve stavu `GAME` odmítá `JoinMsg` (`ErrorMsg` 4)                                                                          |
 | Po skončení hry        | všichni jdou do `LOBBY_WAITING` bez místnosti, místnost je prázdná a ve stavu `WAIT`                                              |
 | Vlastnosti místností   | buy_in, max. hráčů a blindy se zadávají v konfiguraci serveru (soubor, jeden řádek = jedna místnost) a za běhu se nemění; každý hráč začíná s `buy_in` místnosti, blindy nerostou          |
-| Nevalidní zprávy       | 3 po sobě jdoucí nevalidní zprávy = odpojení; platná zpráva (kromě `PongMsg`) počítadlo nuluje; cizí data a 512+ znaků hned        |
+| Nevalidní zprávy       | 3 po sobě jdoucí nevalidní zprávy = odpojení; platná zpráva (kromě `PongMsg`) počítadlo nuluje; cizí data a více než 512 znaků hned        |
 | Pořadí míst            | pořadí vstupu do místnosti, dealer se posouvá po místech dokola a přeskakuje vyřazené                                             |
 | Heads-up (2 hráči)     | dealer je zároveň small blind, preflop jde první on, po flopu jde první big blind                                                 |
 | Pořadí tahů            | preflop začíná hráč po big blindu, další kola hráč po dealerovi                                                                   |

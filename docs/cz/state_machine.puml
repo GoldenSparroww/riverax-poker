@@ -22,7 +22,7 @@ LOBBY_WAITING --> LOBBY_WAITING : 'JoinMsg(roomId) [C => S]'
 LOBBY_WAITING --> LOBBY_WAITING : 'LeaveMsg [C => S]'
 
 ' Připravenost (mimo IN_GAME, hra ještě neběží)
-LOBBY_WAITING --> LOBBY_READY : 'ReadyMsg(buy_in) [C => S]'
+LOBBY_WAITING --> LOBBY_READY : 'ReadyMsg [C => S]'
 LOBBY_READY --> LOBBY_WAITING : 'ReadyCancelMsg [C => S]'
 
 ' Množina stavů, ze kterých lze vypadnout (ConnectionLost) nebo odejít (ForcedQuit)

@@ -86,7 +86,7 @@ Každý požadavek dostane odpověď. `PongMsg` je sám odpovědí na `PingMsg` 
 | `ReadyCancelMsg` | –              | `AckMsg` / `ErrorMsg`                    | LOBBY_READY                  | zrušení připravenosti                                |
 | `ActionMsg`      | akce [;amount] | `AckMsg` / `ActionErrorMsg` / `ErrorMsg` | HAND_DECISION                | tah hráče; `amount` jen u `RAISE`                    |
 | `ForcedQuitMsg`  | –              | `AckMsg` / `ErrorMsg`                    | IN_GAME                      | odchod z běžící hry                                  |
-| `CorrectQuitMsg` | –              | `AckMsg` / `ErrorMsg`                    | LOBBY_WAITING                | korektní odhlášení, server po `AckMsg` zavře spojení |
+| `CorrectQuitMsg` | –              | `AckMsg` / `ErrorMsg`                    | LOBBY_WAITING                | korektní odhlášení; je-li hráč v místnosti, nejdřív ji opustí (ostatním `RoomInfoMsg`); server po `AckMsg` zavře spojení |
 | `PongMsg`        | –              | –                                        | libovolný                    | odpověď na `PingMsg`                                 |
 
 `ActionMsg` pro `FOLD`, `CHECK`, `CALL` nemá druhý argument, pro `RAISE` ho má povinně.
@@ -216,6 +216,8 @@ S: PKR;ErrorMsg;2;message not allowed in this state
 | 4   | místnost neexistuje / je plná / už v ní běží hra                    | `room not found` / `room is full` / `game already running` |
 | 5   | server je plný                                                      | `server is full`                    |
 | 6   | není co obnovit (`ReconnectMsg` pro hráče, který není ve stavu `DISCONNECTED`) | `nothing to reconnect`   |
+
+**Kód 1 vs. 3/4:** kód 1 znamená, že zpráva nemá správný tvar: neznámý název, špatný počet argumentů nebo argument, který nemá svůj typ (např. `roomId` není `uint`: `abc`, `01`, prázdný). Kódy 3 a 4 znamenají, že tvar je v pořádku, ale hodnota neplatí (nick nesplňuje pravidla nebo je obsazený, místnost neexistuje). Nick se posuzuje vždy jako hodnota, proto i prázdný nebo příliš dlouhý nick dostane kód 3.
 
 ### Reakce serveru na nevalidní vstup
 
