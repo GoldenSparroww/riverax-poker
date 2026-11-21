@@ -10,8 +10,9 @@
 /* States of the session automaton (state_machine.puml), more come with the lobby and game. */
 typedef enum {
     ST_CONNECTED,        // TCP connection without a logged-in player
-    ST_LOBBY_WAITING,
-    ST_COUNT             // 2 = number of states (a trick: the last item counts the ones above)
+    ST_LOBBY_WAITING,    // logged in, in a room or without one (player->room)
+    ST_LOBBY_READY,      // in a room, ready for the game
+    ST_COUNT             // 3 = number of states (a trick: the last item counts the ones above)
 } sess_state_t;
 
 /*

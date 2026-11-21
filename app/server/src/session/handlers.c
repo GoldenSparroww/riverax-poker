@@ -1,16 +1,17 @@
 #include "session/handlers.h"
+#include "lobby/lobby.h"
 #include "log/log.h"
 #include "net/msg.h"
 #include "session/player.h"
 #include "session/session.h"
 
-int handle_pong(conn_t *c, char **args) {
+int session_handle_pong(conn_t *c, char **args) {
     (void)c;
     (void)args;
     return 0;
 }
 
-int handle_nickname(conn_t *c, char **args) {
+int session_handle_nickname(conn_t *c, char **args) {
     const char *const nick = args[0];
 
     if (!msg_is_valid_nick(nick))
@@ -28,5 +29,14 @@ int handle_nickname(conn_t *c, char **args) {
     p->state = ST_LOBBY_WAITING;
     LOG_INFO("conn #%d: logged in as '%s'", c->id, p->nick);
     session_send(c, "NicknameOkMsg");
+    return 0;
+}
+
+int session_handle_correct_quit(conn_t *c, char **args) {
+    (void)args;
+    lobby_leave_room(c->player);
+    session_send(c, "AckMsg");
+    // the player is removed when the connection closes (session_on_close)
+    net_set_preclosing_flag(c, "correct quit");
     return 0;
 }

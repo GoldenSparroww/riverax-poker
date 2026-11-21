@@ -6,6 +6,8 @@
 #include "helper/helper.h"
 #include "log/log.h"
 #include "net/msg.h"
+#include "lobby/handlers.h"
+#include "lobby/lobby.h"
 #include "session/handlers.h"
 #include "session/player.h"
 
@@ -19,6 +21,7 @@
 static const char *const g_state_names[] = {
     [ST_CONNECTED] = "CONNECTED",
     [ST_LOBBY_WAITING] = "LOBBY_WAITING",
+    [ST_LOBBY_READY] = "LOBBY_READY",
 };
 
 /* Description of one client msg: what it looks like and where it is allowed. */
@@ -36,9 +39,16 @@ typedef struct {
  */
 static const msg_def_t g_msg_defs[] = {
     // session (session/handlers.c)
-    { "PongMsg",     0, 0, ALL_STATES,              handle_pong },
-    { "NicknameMsg", 1, 1, STATE_BIT(ST_CONNECTED), handle_nickname },
-    // lobby (lobby/lobby.c, part 4), game (game/game.c, parts 6-8)
+    { "PongMsg",        0, 0, ALL_STATES,                  session_handle_pong },
+    { "NicknameMsg",    1, 1, STATE_BIT(ST_CONNECTED),     session_handle_nickname },
+    { "CorrectQuitMsg", 0, 0, STATE_BIT(ST_LOBBY_WAITING), session_handle_correct_quit },
+    // lobby (lobby/handlers.c)
+    { "RoomsMsg",       0, 0, STATE_BIT(ST_LOBBY_WAITING), lobby_handle_rooms },
+    { "JoinMsg",        1, 1, STATE_BIT(ST_LOBBY_WAITING), lobby_handle_join },
+    { "LeaveMsg",       0, 0, STATE_BIT(ST_LOBBY_WAITING), lobby_handle_leave },
+    { "ReadyMsg",       0, 0, STATE_BIT(ST_LOBBY_WAITING), lobby_handle_ready },
+    { "ReadyCancelMsg", 0, 0, STATE_BIT(ST_LOBBY_READY),   lobby_handle_ready_cancel },
+    // game (game/game.c, parts 6-8)
 };
 
 /* Current state of the connection in the session automaton. */
@@ -106,7 +116,7 @@ void session_on_msg(conn_t *c, char *msg) {
     // only valid msgs count as activity (protocol.md, section 7)
     c->last_activity_ms = time_now_ms();
     // Every valid msg resets the coutner, excluding ping, it would hide a client sending garbage
-    if (def->handle != handle_pong)
+    if (def->handle != session_handle_pong)
         c->invalid_count = 0;
 }
 
@@ -117,6 +127,7 @@ void session_on_close(conn_t *c) {
         return;
 
     // outside a game the session ends with the connection (protocol.md, section 7)
+    lobby_leave_room(p);
     LOG_INFO("player '%s' logged out", p->nick);
     player_remove(p);
 }

@@ -50,7 +50,8 @@ int net_run(const config_t *cfg, volatile sig_atomic_t *stop);
 
 /*
  * Queues one msg (without '\n') for sending. Ignored if the connection is not open.
- * If the output buffer is full (the client does not read), the connection is closed.
+ * If the output buffer is full (the client does not read), the connection is closed at the
+ * end of the current loop iteration (never inside this call).
  */
 void net_to_send_buf(conn_t *c, const char *msg);
 

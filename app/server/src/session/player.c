@@ -24,6 +24,7 @@ player_t *player_add(const char *nick, conn_t *c) {
 
     snprintf(p->nick, sizeof p->nick, "%s", nick);
     p->conn = c;
+    p->room = NULL;
     c->player = p;
     return p;
 }
@@ -32,5 +33,6 @@ void player_remove(player_t *p) {
     if (p->conn != NULL)
         p->conn->player = NULL;
     p->conn = NULL;
+    p->room = NULL;
     p->nick[0] = '\0';
 }

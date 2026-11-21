@@ -10,16 +10,9 @@ ERR_NICK = "PKR;ErrorMsg;3;invalid nickname"
 ERR_TAKEN = "PKR;ErrorMsg;3;nickname taken"
 
 
-def login(srv, nick):
-    c = srv.connect()
-    c.send(f"PKR;NicknameMsg;{nick}\n".encode())
-    assert c.recv_msg() == OK
-    return c
-
-
 @pytest.mark.parametrize("nick", ["abc", "Honza_99", "a" * 16])
 def test_valid_nickname_is_accepted(server, nick):
-    login(server(), nick)
+    server().login(nick)
 
 
 @pytest.mark.parametrize("nick", ["ab", "a" * 17, "ho nza", "honza!", ""])
@@ -34,7 +27,7 @@ def test_invalid_nickname_is_rejected(server, nick):
 
 def test_taken_nickname_is_freed_after_logout(server):
     srv = server()
-    c1 = login(srv, "honza")
+    c1 = srv.login("honza")
     c2 = srv.connect()
     c2.send(b"PKR;NicknameMsg;honza\n")
     assert c2.recv_msg() == ERR_TAKEN
@@ -43,7 +36,7 @@ def test_taken_nickname_is_freed_after_logout(server):
 
     c1.close()
     srv.wait_for_log("player 'honza' logged out")
-    login(srv, "honza")
+    srv.login("honza")
 
 
 @pytest.mark.parametrize("msg", [
@@ -62,7 +55,7 @@ def test_invalid_format_gets_error_1(server, msg):
 
 
 def test_msg_in_wrong_state_gets_error_2(server):
-    c = login(server(), "honza")
+    c = server().login("honza")
     c.send(b"PKR;NicknameMsg;petr\n")
     assert c.recv_msg() == ERR_STATE
     # a malformed msg is a format error, not a state error

@@ -102,6 +102,13 @@ class Server:
     def connect(self) -> Client:
         return Client(self.port)
 
+    def login(self, nick: str) -> Client:
+        """Connects and logs in, the client is then in LOBBY_WAITING."""
+        c = self.connect()
+        c.send(f"PKR;NicknameMsg;{nick}\n".encode())
+        assert c.recv_msg() == "PKR;NicknameOkMsg"
+        return c
+
     def log_text(self) -> str:
         return self.log.read_text()
 

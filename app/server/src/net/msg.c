@@ -47,3 +47,18 @@ int msg_is_valid_nick(const char *s) {
     }
     return 1;
 }
+
+int msg_parse_uint(const char *s, int *out) {
+    const size_t len = strlen(s);
+    int value = 0;
+
+    if (len == 0 || len > UINT_MAX_DIGITS || (s[0] == '0' && len > 1))
+        return -1;
+    for (size_t i = 0; i < len; i++) {
+        if (!isdigit((unsigned char)s[i]))
+            return -1;
+        value = value * 10 + (s[i] - '0');
+    }
+    *out = value;
+    return 0;
+}
