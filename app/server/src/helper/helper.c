@@ -24,3 +24,12 @@ int64_t time_now_ms(void) {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
+
+/* Number of set bits. */
+int bit_count(unsigned x) {
+    int count = 0;
+
+    for (; x != 0; x >>= 1)
+        count += (int)(x & 1u);
+    return count;
+}

@@ -63,6 +63,11 @@ config_result_t arg_set_config(config_t *cfg, int argc, char **argv) {
             return CONFIG_HELP;
         } else if (strcmp(arg, "--check-config") == 0) {
             cfg->check_only = 1;
+        } else if (strcmp(arg, "--debug-eval-hand") == 0) {
+            if ((cfg->debug_eval_hand = arg_get_str_value(argc, argv, &i)) == NULL)
+                return CONFIG_ERROR;
+        } else if (strcmp(arg, "--debug-print-deck") == 0) {
+            cfg->debug_print_deck = 1;
         } else if (strcmp(arg, "--ip4") == 0) {
             struct in_addr tmp;
             if ((value = arg_get_str_value(argc, argv, &i)) == NULL)
@@ -136,20 +141,22 @@ void config_print_usage(const char *prog) {
         "Usage: %s [options]\n"
         "\n"
         "Options:\n"
-        "  --ip4 ADDR             IPv4 address to listen on (default %s)\n"
-        "  --port N               TCP port (default %d)\n"
-        "  --max-players N        total player limit of the server (default %d)\n"
-        "  --rooms-file FILE      rooms definition, one room per line:\n"
-        "                         'buy_in max_players sb bb'\n"
-        "  --log-file FILE        also append the log to FILE\n"
-        "  --ping-interval S      seconds between pings (default %d)\n"
-        "  --silence-timeout S    seconds of silence = connection lost (default %d)\n"
-        "  --turn-timeout S       seconds per turn (default %d)\n"
-        "  --reconnect-timeout S  seconds to wait for a returning player (default %d)\n"
-        "  --hand-pause S         pause between hands (default %d)\n"
-        "  --seed N               deterministic shuffling (for tests)\n"
-        "  --check-config         validate the configuration and exit\n"
-        "  --help                 show this help\n",
+        "  --ip4 ADDR                IPv4 address to listen on (default %s)\n"
+        "  --port N                  TCP port (default %d)\n"
+        "  --max-players N           total player limit of the server (default %d)\n"
+        "  --rooms-file FILE         rooms definition, one room per line:\n"
+        "                            'buy_in max_players sb bb'\n"
+        "  --log-file FILE           also append the log to FILE\n"
+        "  --ping-interval S         seconds between pings (default %d)\n"
+        "  --silence-timeout S       seconds of silence = connection lost (default %d)\n"
+        "  --turn-timeout S          seconds per turn (default %d)\n"
+        "  --reconnect-timeout S     seconds to wait for a returning player (default %d)\n"
+        "  --hand-pause S            pause between hands (default %d)\n"
+        "  --seed N                  deterministic shuffling (for tests)\n"
+        "  --check-config            validate the configuration and exit\n"
+        "  --debug-eval-hand CARDS   evaluate 5-7 cards, e.g. AS,KS,QS,JS,TS (for tests)\n"
+        "  --debug-print-deck        print one shuffled deck, see --seed (for tests)\n"
+        "  --help                    show this help\n",
         prog,
         DEFAULT_IP4,
         DEFAULT_PORT,

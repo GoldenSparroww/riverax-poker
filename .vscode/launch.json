@@ -6,7 +6,12 @@
       "type": "cppdbg",
       "request": "launch",
       "program": "${workspaceFolder}/app/server/bin/riverax_server",
-      "args": ["--rooms-file", "app/server/rooms.conf"],
+      "args": [
+        "--rooms-file",
+        "app/server/rooms.conf",
+        "--debug-eval-hand",
+        "2C,3D,AS,KS,QS,JS,9H"
+      ],
       "cwd": "${workspaceFolder}",
       "MIMode": "gdb",
       "preLaunchTask": "build-server"

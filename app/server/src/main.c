@@ -1,10 +1,15 @@
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
+#include <unistd.h>
 
 #include "config/config.h"
 #include "log/log.h"
 #include "arg/arg.h"
+#include "debug/debug.h"
+#include "engine/cards.h"
+#include "engine/deck.h"
 #include "lobby/lobby.h"
 #include "net/net.h"
 
@@ -48,6 +53,18 @@ int main(int argc, char **argv) {
         return 1;
     case CONFIG_OK:
         break;
+    }
+
+    // without --seed every run shuffles differently, the seed is logged to repeat a run
+    if (!cfg.seed_set)
+        cfg.seed = (unsigned int)time(NULL) ^ (unsigned int)getpid();
+    deck_seed(cfg.seed);
+
+    if (cfg.debug_eval_hand != NULL)
+        return debug_eval_hand(cfg.debug_eval_hand);
+    if (cfg.debug_print_deck) {
+        debug_print_deck();
+        return 0;
     }
 
     if (log_init(cfg.log_file[0] != '\0' ? cfg.log_file : NULL) != 0)

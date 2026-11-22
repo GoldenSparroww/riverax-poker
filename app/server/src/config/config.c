@@ -111,7 +111,7 @@ void config_log(const config_t *cfg) {
         cfg->reconnect_timeout, cfg->hand_pause
     );
 
-    if (cfg->seed_set) LOG_INFO("shuffle seed: %u", cfg->seed);
+    LOG_INFO("shuffle seed: %u%s", cfg->seed, cfg->seed_set ? "" : " (random)");
 
     LOG_INFO(
         "rooms: %d (%s)", cfg->room_count,
