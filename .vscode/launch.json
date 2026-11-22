@@ -14,7 +14,10 @@
       ],
       "cwd": "${workspaceFolder}",
       "MIMode": "gdb",
-      "preLaunchTask": "build-server"
+      "preLaunchTask": "build-server",
+      "setupCommands": [
+        { "text": "set max-value-size unlimited" }
+      ],
     }
   ]
 }
