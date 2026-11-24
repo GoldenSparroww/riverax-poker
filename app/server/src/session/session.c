@@ -6,6 +6,8 @@
 #include "helper/helper.h"
 #include "log/log.h"
 #include "net/msg.h"
+#include "game/game.h"
+#include "game/handlers.h"
 #include "lobby/handlers.h"
 #include "lobby/lobby.h"
 #include "session/handlers.h"
@@ -22,6 +24,12 @@ static const char *const g_state_names[] = {
     [ST_CONNECTED] = "CONNECTED",
     [ST_LOBBY_WAITING] = "LOBBY_WAITING",
     [ST_LOBBY_READY] = "LOBBY_READY",
+    [ST_HAND_WAITING] = "HAND_WAITING",
+    [ST_HAND_DECISION] = "HAND_DECISION",
+    [ST_HAND_FOLDED] = "HAND_FOLDED",
+    [ST_HAND_FINISH] = "HAND_FINISH",
+    [ST_GAME_LOST] = "GAME_LOST",
+    [ST_GAME_WON] = "GAME_WON",
 };
 
 /* Description of one client msg: what it looks like and where it is allowed. */
@@ -30,7 +38,8 @@ typedef struct {
     int min_args;                           // number of arguments, min_args == max_args unless
     int max_args;                           // an argument is optional (ActionMsg)
     unsigned allowed;                       // STATE_BIT() mask of states where the msg is valid
-    int (*handle)(conn_t *c, char **args);  // 0 if the msg was valid, else session_reject()
+    int (*handle)(conn_t *c, char **args);  // 0 if the msg was valid, else session_reject();
+                                            // args end with NULL (like argv)
 } msg_def_t;
 
 /*
@@ -43,12 +52,13 @@ static const msg_def_t g_msg_defs[] = {
     { "NicknameMsg",    1, 1, STATE_BIT(ST_CONNECTED),     session_handle_nickname },
     { "CorrectQuitMsg", 0, 0, STATE_BIT(ST_LOBBY_WAITING), session_handle_correct_quit },
     // lobby (lobby/handlers.c)
-    { "RoomsMsg",       0, 0, STATE_BIT(ST_LOBBY_WAITING), lobby_handle_rooms },
+    { "RoomsMsg",       0, 0, STATE_BIT(ST_LOBBY_WAITING), lobby_handle_rooms_list },
     { "JoinMsg",        1, 1, STATE_BIT(ST_LOBBY_WAITING), lobby_handle_join },
     { "LeaveMsg",       0, 0, STATE_BIT(ST_LOBBY_WAITING), lobby_handle_leave },
     { "ReadyMsg",       0, 0, STATE_BIT(ST_LOBBY_WAITING), lobby_handle_ready },
     { "ReadyCancelMsg", 0, 0, STATE_BIT(ST_LOBBY_READY),   lobby_handle_ready_cancel },
-    // game (game/game.c, parts 6-8)
+    // game (game/handlers.c)
+    { "ActionMsg",      1, 2, STATE_BIT(ST_HAND_DECISION), game_handle_action },
 };
 
 /* Current state of the connection in the session automaton. */
@@ -72,16 +82,26 @@ void session_send(conn_t *c, const char *fmt, ...) {
     net_to_send_buf(c, buf);
 }
 
-int session_reject(conn_t *c, int code, const char *text) {
+/* Counts an invalid msg (already answered), the third one in a row closes the connection. */
+static int count_invalid(conn_t *c, const char *text) {
     c->invalid_count++;
     LOG_INFO(
         "conn #%d: invalid msg in %s (%d/%d): %s",
         c->id, g_state_names[conn_state(c)], c->invalid_count, MAX_INVALID_MSGS, text
     );
-    session_send(c, "ErrorMsg;%d;%s", code, text);
     if (c->invalid_count >= MAX_INVALID_MSGS)
         net_set_preclosing_flag(c, "too many invalid msgs");
     return -1;
+}
+
+int session_reject(conn_t *c, int code, const char *text) {
+    session_send(c, "ErrorMsg;%d;%s", code, text);
+    return count_invalid(c, text);
+}
+
+int session_reject_action(conn_t *c, const char *text) {
+    session_send(c, "ActionErrorMsg;%s", text);
+    return count_invalid(c, text);
 }
 
 /* Returns the description of the msg with the name, or NULL if the name is unknown. */
@@ -94,22 +114,28 @@ static const msg_def_t *find_msg_def(const char *name) {
 }
 
 void session_on_msg(conn_t *c, char *msg) {
-    char *fields[MSG_MAX_FIELDS];
+    char *fields[MSG_MAX_FIELDS + 1];  // + NULL after the last field
 
     LOG_DEBUG("conn #%d: received '%s'", c->id, msg);
 
-    // checks in the order: name -> number of args -> state (ErrorMsg 2 only for a well-formed msg)
+    // Is the message name defined?
     const int n = msg_split(msg + PREFIX_LEN, fields, MSG_MAX_FIELDS);
+    if (n >= 0)
+        fields[n] = NULL;
     const msg_def_t *const def = n < 0 ? NULL : find_msg_def(fields[0]);
 
+    // are msg's args correct?
     if (def == NULL || n - 1 < def->min_args || n - 1 > def->max_args) {
         session_reject(c, ERR_FORMAT, ERR_TXT_FORMAT);
         return;
     }
+
+    // is this msg's allowed in this state?
     if ((def->allowed & STATE_BIT(conn_state(c))) == 0) {
         session_reject(c, ERR_STATE, ERR_TXT_STATE);
         return;
     }
+
     if (def->handle(c, fields + 1) != 0) // fields[1] -> msg's args
         return;
 
@@ -126,8 +152,24 @@ void session_on_close(conn_t *c) {
     if (p == NULL)
         return;
 
-    // outside a game the session ends with the connection (protocol.md, section 7)
-    lobby_leave_room(p);
+    // the session ends with the connection (protocol.md, section 7), in a game the player
+    // leaves it for now (DISCONNECTED and the reconnect come in part 7)
+    if (p->room != NULL && p->room->status == ROOM_GAME) {
+        game_remove_player(p);
+    } else {
+        room_t *const r = p->room;
+        lobby_leave_room(p);
+        if (r != NULL)
+            lobby_multicast_room_info(r);
+    }
     LOG_INFO("player '%s' logged out", p->nick);
     player_remove(p);
+}
+
+void session_on_tick(int64_t now_ms) {
+    game_on_tick(now_ms);
+}
+
+int64_t session_next_deadline_ms(void) {
+    return game_next_event_deadline_ms();
 }

@@ -10,6 +10,7 @@
 #include "debug/debug.h"
 #include "engine/cards.h"
 #include "engine/deck.h"
+#include "game/game.h"
 #include "lobby/lobby.h"
 #include "net/net.h"
 
@@ -82,7 +83,9 @@ int main(int argc, char **argv) {
     setup_signals();
 
     lobby_init(&cfg);
+    game_init(&cfg);
     const int result = net_run(&cfg, &g_stop);
+    
     LOG_INFO("server stopped");
 
     log_close();

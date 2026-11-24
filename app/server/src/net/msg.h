@@ -34,6 +34,8 @@
 /*
  * Checks a msg or its beginning. A complete msg has "\r\n" already removed, an incomplete
  * one may end with '\r' that waits for its '\n'. Returns NULL if OK, else the reason.
+ * `complete` = 1: "'\r' on the end | non-ASCII symbols | prefix != PKR;" then error
+ * `complete` = 0: "non-printable characters | prefix first n (<=4) chars do not align with PKR;" then error
  */
 const char *msg_check(const char *s, size_t len, int complete);
 

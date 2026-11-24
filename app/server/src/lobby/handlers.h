@@ -8,7 +8,7 @@
 #include "net/net.h"
 
 /* RoomsMsg: RoomListMsg with all rooms. */
-int lobby_handle_rooms(conn_t *c, char **args);
+int lobby_handle_rooms_list(conn_t *c, char **args);
 
 /* JoinMsg;roomId: enter a room (only without a room), AckMsg + RoomInfoMsg to the room. */
 int lobby_handle_join(conn_t *c, char **args);

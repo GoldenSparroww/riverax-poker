@@ -5,14 +5,23 @@
 #ifndef SESSION_H
 #define SESSION_H
 
+#include <stdint.h>
+
 #include "net/net.h"
 
-/* States of the session automaton (state_machine.puml), more come with the lobby and game. */
+/* States of the session automaton (state_machine.puml), DISCONNECTED comes with the reconnect. */
 typedef enum {
     ST_CONNECTED,        // TCP connection without a logged-in player
     ST_LOBBY_WAITING,    // logged in, in a room or without one (player->room)
     ST_LOBBY_READY,      // in a room, ready for the game
-    ST_COUNT             // 3 = number of states (a trick: the last item counts the ones above)
+    // IN_GAME sub-states
+    ST_HAND_WAITING,     // in the hand, not on turn (also all-in)
+    ST_HAND_DECISION,    // on turn (after YourTurnMsg)
+    ST_HAND_FOLDED,      // folded, waits for HandEndMsg
+    ST_HAND_FINISH,      // after HandEndMsg, waits for NewHandMsg / BustedMsg / GameEndMsg
+    ST_GAME_LOST,        // busted (spectator) or lost the game
+    ST_GAME_WON,         // won the game, waits for GameEndedMsg
+    ST_COUNT             // number of states (a trick: the last item counts the ones above)
 } sess_state_t;
 
 /*
@@ -35,5 +44,14 @@ void session_send(conn_t *c, const char *fmt, ...);
  * after the ErrorMsg is sent. Returns -1, so handlers can write "return session_reject(...)".
  */
 int session_reject(conn_t *c, int code, const char *text);
+
+/* Like session_reject(), but sends ActionErrorMsg (an invalid move, the player stays on turn). */
+int session_reject_action(conn_t *c, const char *text);
+
+/* Handles the expired timers of the session layer (game timers), called every loop iteration. */
+void session_on_tick(int64_t now_ms);
+
+/* The nearest timer of the session layer (monotonic ms), 0 if there is none. */
+int64_t session_next_deadline_ms(void);
 
 #endif /* SESSION_H */

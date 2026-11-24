@@ -1,13 +1,14 @@
 #include <stdio.h>
 
 #include "lobby/handlers.h"
+#include "game/game.h"
 #include "lobby/lobby.h"
 #include "log/log.h"
 #include "net/msg.h"
 #include "session/player.h"
 #include "session/session.h"
 
-int lobby_handle_rooms(conn_t *c, char **args) {
+int lobby_handle_rooms_list(conn_t *c, char **args) {
     // per room at most "," + 7 numbers and a status, 64 is plenty
     char list[MAX_ROOMS * 64];
     size_t len = 0;
@@ -46,17 +47,19 @@ int lobby_handle_join(conn_t *c, char **args) {
 
     lobby_join_room(p, r);
     session_send(c, "AckMsg");
-    lobby_send_room_info(r);
+    lobby_multicast_room_info(r);
     return 0;
 }
 
 int lobby_handle_leave(conn_t *c, char **args) {
+    room_t *const r = c->player->room;
     (void)args;
     if (c->player->room == NULL)
         return session_reject(c, ERR_STATE, ERR_TXT_STATE);
 
-    session_send(c, "AckMsg");
     lobby_leave_room(c->player);
+    session_send(c, "AckMsg");
+    lobby_multicast_room_info(r);
     return 0;
 }
 
@@ -71,10 +74,12 @@ int lobby_handle_ready(conn_t *c, char **args) {
     p->state = ST_LOBBY_READY;
     LOG_INFO("player '%s' is ready in room %d", p->nick, r->id);
     session_send(c, "AckMsg");
-    lobby_send_room_info(r);
+    lobby_multicast_room_info(r);
 
-    if (lobby_all_ready(r))
-        LOG_INFO("room %d: all %d players ready", r->id, r->player_count);  // TODO part 6: start the game
+    if (lobby_all_ready(r)) {
+        LOG_INFO("room %d: all %d players ready", r->id, r->player_count);
+        game_start(r);
+    }
     return 0;
 }
 
@@ -85,6 +90,6 @@ int lobby_handle_ready_cancel(conn_t *c, char **args) {
     p->state = ST_LOBBY_WAITING;
     LOG_INFO("player '%s' is not ready in room %d", p->nick, p->room->id);
     session_send(c, "AckMsg");
-    lobby_send_room_info(p->room);
+    lobby_multicast_room_info(p->room);
     return 0;
 }

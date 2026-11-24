@@ -34,7 +34,10 @@ int session_handle_nickname(conn_t *c, char **args) {
 
 int session_handle_correct_quit(conn_t *c, char **args) {
     (void)args;
+    room_t *const r = c->player->room;
     lobby_leave_room(c->player);
+    if (r != NULL)
+        lobby_multicast_room_info(r);
     session_send(c, "AckMsg");
     // the player is removed when the connection closes (session_on_close)
     net_set_preclosing_flag(c, "correct quit");

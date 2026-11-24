@@ -32,11 +32,8 @@ void lobby_join_room(player_t *p, room_t *r) {
     LOG_INFO("player '%s' joined room %d", p->nick, r->id);
 }
 
-void lobby_leave_room(player_t *p) {
+void lobby_drop_player(player_t *p) {
     room_t *const r = p->room;
-
-    if (r == NULL)
-        return;
 
     // shift the following seats down, the order of joining stays
     int i = 0;
@@ -48,16 +45,23 @@ void lobby_leave_room(player_t *p) {
         (size_t)(r->player_count - i - 1) * sizeof r->players[0]
     );
     r->player_count--;
-
     p->room = NULL;
+}
+
+void lobby_leave_room(player_t *p) {
+    room_t *const r = p->room;
+
+    if (r == NULL)
+        return;
+
+    lobby_drop_player(p);
     if (p->state == ST_LOBBY_READY)
         p->state = ST_LOBBY_WAITING;
 
     LOG_INFO("player '%s' left room %d", p->nick, r->id);
-    lobby_send_room_info(r);
 }
 
-void lobby_send_room_info(const room_t *r) {
+void lobby_multicast_room_info(const room_t *r) {
     // per seat at most "," + nick + ":1"
     char list[MAX_ROOM_PLAYERS * (NICK_MAX_LEN + 3) + 1];
     size_t len = 0;
@@ -87,4 +91,13 @@ int lobby_all_ready(const room_t *r) {
     }
     
     return 1;
+}
+
+void lobby_end_game(room_t *r) {
+    for (int i = 0; i < r->player_count; i++) {
+        r->players[i]->room = NULL;
+        r->players[i]->state = ST_LOBBY_WAITING;
+    }
+    r->player_count = 0;
+    r->status = ROOM_WAIT;
 }

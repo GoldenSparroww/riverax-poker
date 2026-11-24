@@ -91,7 +91,8 @@ static void conn_read(conn_t *c) {
     size_t start = 0;
     const char *nl;
     while (
-        c->state == CONN_OPEN // Reading previous "text\n" could have closed connection
+        // session layer behind session_on_msg(...) could decide to close the connection
+        c->state == CONN_OPEN
         && (nl = memchr(c->in + start, '\n', c->in_len - start)) != NULL
     ) {
         char *const msg = c->in + start;
@@ -117,6 +118,7 @@ static void conn_read(conn_t *c) {
     if (c->state != CONN_OPEN)
         return;
 
+    // clear in buffer from processed msgs 
     c->in_len -= start;
     memmove(c->in, c->in + start, c->in_len);
 
@@ -191,11 +193,16 @@ static void accept_all(int listen_fd) {
     }
 }
 
-/* Milliseconds until the nearest timer (ping or silence timeout), at most POLL_MAX_WAIT_MS. */
+/* Milliseconds until the nearest timer (ping, silence, game), at most POLL_MAX_WAIT_MS. */
 static int poll_timeout(const config_t *cfg, int64_t next_ping_ms) {
     const int64_t now = time_now_ms();
     // time until the next ping (one shared timer for all connections).
     int64_t wait = next_ping_ms - now;
+
+    // game timers (turn timeout, pause between hands)
+    const int64_t deadline = session_next_deadline_ms();
+    if (deadline != 0 && deadline - now < wait)
+        wait = deadline - now;
 
     for (int i = 0; i < g_conn_cap; i++) {
         const conn_t *const c = &g_conns[i];
@@ -287,7 +294,7 @@ void net_to_send_buf(conn_t *c, const char *msg) {
 
     if (c->out_len + len + 1 > sizeof c->out) {
         // not closed right away: the caller may be iterating over players (e.g. sending
-        // RoomInfoMsg to a room in lobby_send_room_info) and closing would remove one of them; handle_other closes
+        // RoomInfoMsg to a room in lobby_multicast_room_info) and closing would remove one of them; handle_other closes
         // it at the end of this loop iteration, the unsent output is dropped
         c->out_len = 0;
         net_set_preclosing_flag(c, "output buffer full (client does not read)");
@@ -307,6 +314,7 @@ int net_run(const config_t *cfg, volatile sig_atomic_t *stop) {
         return -1;
 
     g_conn_cap = cfg->max_players_total;
+    // NOTE: calloc fills it with zeros, thus g_conns[i].state = 0 = CONN_FREE
     g_conns = calloc((size_t)g_conn_cap, sizeof *g_conns);
 
     // poll file descriptors = pfds (+1 is for listening socket (on pfds[0]))
@@ -332,6 +340,7 @@ int net_run(const config_t *cfg, volatile sig_atomic_t *stop) {
         pfds[nfds].events = POLLIN;
         nfds++;
 
+        // Ensure pfds consists only of active connections, and has no holes
         for (int i = 0; i < g_conn_cap; i++) {
             const conn_t *const c = &g_conns[i];
 
@@ -339,6 +348,8 @@ int net_run(const config_t *cfg, volatile sig_atomic_t *stop) {
 
             pfds[nfds].fd = c->fd;
             pfds[nfds].events = (short)(
+                // server might have want to send something, this can be decided only
+                // after some actions, meaning c->out_len > 0
                 (c->state == CONN_OPEN ? POLLIN : 0) | (c->out_len > 0 ? POLLOUT : 0)
             );
             pfd_to_conn[nfds] = i;
@@ -358,10 +369,18 @@ int net_run(const config_t *cfg, volatile sig_atomic_t *stop) {
             conn_t *const c = &g_conns[pfd_to_conn[k]];
             const short revents = pfds[k].revents;
             
+            // POLLHUP: conn finished, both FINs or RST from client
+            // POLLERR: RST, connect() failed, ICMP unreachable
+            
+            // POLLIN: we can read(), or read()=0 (FIN recieved)
             if (c->state == CONN_OPEN && (revents & (POLLIN | POLLHUP | POLLERR)))
                 conn_read(c);
-            // conn_read() may have just closed the connection (state FREE)
-            // if connection exists, output buf is not empty and poll woke us up send as much as we can
+
+            // conn_read() may have just closed the connection (CONN_FREE)
+            // session layer, may have marked connection as CONN_CLOSING, which means
+            // some data needs to be sent (c->out_len > 0), and cannot be closed automatically
+            // by handle_other(...). 
+            // POLLOUT: we can send()
             if (c->state != CONN_FREE && c->out_len > 0 && (revents & (POLLOUT | POLLHUP | POLLERR)))
                 conn_send(c);
         }
@@ -370,6 +389,7 @@ int net_run(const config_t *cfg, volatile sig_atomic_t *stop) {
             accept_all(listen_fd);
 
         handle_other(cfg, &next_ping_ms);
+        session_on_tick(time_now_ms());
     }
 
     // Loop broke, close all

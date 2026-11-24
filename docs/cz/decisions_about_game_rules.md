@@ -9,6 +9,7 @@ Pravidla, která protokol ani diagram neurčují. Hodnoty velkými písmeny jsou
 - Hráč, který po `HandEndMsg` nemá žetony, dostane `BustedMsg` (jen on) a přejde do `GAME_LOST`. Není už rozdáván (stav `OUT`).
 - `BustedMsg` se posílá, jen když hra pokračuje (zbývají alespoň dva hráči se žetony). Pokud vyřazení hru ukončí, přijde `GameEndMsg` jako obvykle.
 - Ve `GAME_LOST` je divák: dostává zprávy z místnosti a na konci hry `GameEndMsg` + `GameEndedMsg`. Může odejít přes `ForcedQuitMsg`.
+- Divák dostává i `NewHandMsg` (nový dealer a stacky), jen s prázdným polem karet.
 
 ### 2. Výpadek během hry
 
@@ -63,12 +64,16 @@ Odpojení tak může nejvýše zastavit hru na zbytek `DEFAULT_RECONNECT_TIMEOUT
 | Vlastnosti místností   | buy_in, max. hráčů a blindy se zadávají v konfiguraci serveru (soubor, jeden řádek = jedna místnost) a za běhu se nemění; každý hráč začíná s `buy_in` místnosti, blindy nerostou          |
 | Nevalidní zprávy       | 3 po sobě jdoucí nevalidní zprávy = odpojení; platná zpráva (kromě `PongMsg`) počítadlo nuluje; cizí data a více než 512 znaků hned        |
 | Pořadí míst            | pořadí vstupu do místnosti, dealer se posouvá po místech dokola a přeskakuje vyřazené                                             |
+| První dealer           | místo 0, tedy hráč, který do místnosti vstoupil první                                                                             |
+| Rozdávání              | po jedné kartě dokola, začíná hráč vlevo od dealera; karty se nespalují                                                          |
 | Heads-up (2 hráči)     | dealer je zároveň small blind, preflop jde první on, po flopu jde první big blind                                                 |
 | Pořadí tahů            | preflop začíná hráč po big blindu, další kola hráč po dealerovi                                                                   |
 | `CHECK` / `CALL`       | `CHECK` jen při `toCall = 0`, `CALL` jen při `toCall > 0`; `CALL` s menším stackem než `toCall` je all-in call                    |
+| `FOLD`                 | povolený vždy, i když by šel `CHECK`                                                                                              |
 | `RAISE`                | `amount` musí být alespoň `minRaise` a nejvýše sázka hráče + stack; menší `amount` je platný jen jako all-in (celý zbytek stacku) |
 | `minRaise`             | aktuální nejvyšší sázka v kole + velikost posledního zvýšení (alespoň big blind)                                                  |
-| Krátký all-in          | all-in menší než `minRaise` znovu neotevírá sázení hráčům, kteří už jednali                                                       |
+| Krátký all-in          | all-in menší než `minRaise` znovu neotevírá sázení hráčům, kteří už jednali; jejich `RAISE` dostane `ActionErrorMsg` (smí jen `CALL`/`FOLD`), `YourTurnMsg` ale `minRaise` ukazuje dál, protokol zákaz zvýšení vyjádřit neumí |
+| Krátký big blind       | nemá-li hráč na celý big blind, jde all-in s tím, co má; ostatní přesto dorovnávají celý big blind                                |
 | Míchání                | Fisher–Yates; pro testy lze server spustit s `--seed N` (deterministické míchání)                                                 |
 | Pauza mezi handami     | `DEFAULT_HAND_PAUSE` po `HandEndMsg`, aby klient stihl zobrazit výsledek                                                                           |
 | Konec ruky při složení | zbývá-li jediný nesložený hráč, bere pot bez showdownu (`showdown = 0`)                                                           |
