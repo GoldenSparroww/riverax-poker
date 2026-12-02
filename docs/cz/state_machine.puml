@@ -2,7 +2,8 @@
 
 ' Pohled jednoho hráče na relaci. Stav DISCONNECTED je stav hráče, ne TCP spojení.
 ' Každé TCP spojení (i nové po výpadku) začíná ve stavu CONNECTED.
-' Potvrzení požadavků (AckMsg) a zprávy, které stav nemění, v grafu nejsou (viz protocol.md).
+' Potvrzení požadavků jsou značky u požadavku (legenda dole), Ping/Pong v grafu nejsou.
+' Zprávy, které stav nemění, jsou interní přechody: text uvnitř stavu, bez šipky.
 
 [*] --> CONNECTED : 'TCP Handshake [Client => Server]'
 
@@ -11,19 +12,27 @@ state LOBBY_WAITING
 state LOBBY_READY
 state DISCONNECTED
 
+LOBBY_WAITING : RoomInfoMsg [v místnosti] [S => C]
+LOBBY_READY : RoomInfoMsg [S => C]
+
 ' Přihlášení a opuštění před vstupem do hry
-CONNECTED --> LOBBY_WAITING : 'NicknameMsg(name) [C => S]'
+CONNECTED --> LOBBY_WAITING : 'NicknameMsg(name) [C => S] ◆'
 CONNECTED --> CONNECTED : 'ErrorMsg (neplatný/obsazený nick) [S => C]'
-LOBBY_WAITING --> [*] : 'CorrectQuitMsg [C => S]'
+LOBBY_WAITING --> [*] : 'CorrectQuitMsg [C => S] ★'
+
+' Výpadek mimo IN_GAME: relace končí, nečeká se na reconnect
+CONNECTED --> [*] : 'ConnectionLost'
+LOBBY_WAITING --> [*] : 'ConnectionLost (ostatním v místnosti RoomInfoMsg)'
+LOBBY_READY --> [*] : 'ConnectionLost (ostatním v místnosti RoomInfoMsg)'
 
 ' Lobby: výběr a vstup do místnosti (LOBBY_WAITING nese atribut "místnost: žádná / id")
 LOBBY_WAITING --> LOBBY_WAITING : 'RoomsMsg / RoomListMsg [C => S]'
-LOBBY_WAITING --> LOBBY_WAITING : 'JoinMsg(roomId) [C => S]'
-LOBBY_WAITING --> LOBBY_WAITING : 'LeaveMsg [C => S]'
+LOBBY_WAITING --> LOBBY_WAITING : 'JoinMsg(roomId) [C => S] ★'
+LOBBY_WAITING --> LOBBY_WAITING : 'LeaveMsg [C => S] ★'
 
 ' Připravenost (mimo IN_GAME, hra ještě neběží)
-LOBBY_WAITING --> LOBBY_READY : 'ReadyMsg [C => S]'
-LOBBY_READY --> LOBBY_WAITING : 'ReadyCancelMsg [C => S]'
+LOBBY_WAITING --> LOBBY_READY : 'ReadyMsg [C => S] ★'
+LOBBY_READY --> LOBBY_WAITING : 'ReadyCancelMsg [C => S] ★'
 
 ' Množina stavů, ze kterých lze vypadnout (ConnectionLost) nebo odejít (ForcedQuit)
 state IN_GAME {
@@ -34,14 +43,22 @@ state IN_GAME {
     state GAME_LOST
     state GAME_WON
 
+    HAND_WAITING : PlayerActionMsg, BoardMsg [S => C]
+    HAND_WAITING : YourTurnMsg [nick != you] [S => C]
+    HAND_FOLDED : PlayerActionMsg, BoardMsg [S => C]
+    HAND_FOLDED : YourTurnMsg [nick != you] [S => C]
+    GAME_LOST : PlayerActionMsg, BoardMsg, YourTurnMsg [S => C]
+    GAME_LOST : HandEndMsg, NewHandMsg (divák) [S => C]
+
     HAND_WAITING --> HAND_DECISION : 'YourTurnMsg [nick == you] [S => C]'
-    HAND_DECISION --> HAND_WAITING : 'ActionMsg(Check/Call/Raise) [C => S]'
+    HAND_DECISION --> HAND_WAITING : 'ActionMsg(Check/Call/Raise) [C => S] ★'
     HAND_DECISION --> HAND_DECISION : 'ActionErrorMsg [S => C]'
-    HAND_DECISION --> HAND_FOLDED : 'ActionMsg(Fold) [C => S]'
+    HAND_DECISION --> HAND_FOLDED : 'ActionMsg(Fold) [C => S] ★'
     HAND_DECISION --> HAND_FOLDED : 'Timeout 30 s (auto FOLD)'
     HAND_DECISION --> HAND_WAITING : 'Timeout 30 s (auto CHECK, je-li možný)'
     HAND_FOLDED --> HAND_FINISH : 'HandEndMsg [S => C]'
     HAND_WAITING --> HAND_FINISH : 'HandEndMsg [S => C]'
+    HAND_DECISION --> HAND_FINISH : 'HandEndMsg [ostatní odešli] [S => C]'
     HAND_FINISH --> HAND_WAITING : 'NewHandMsg [S => C]'
     HAND_FINISH --> GAME_LOST : 'BustedMsg [hra pokračuje bez tebe] [S => C]'
     HAND_FINISH --> GAME_LOST : 'GameEndMsg [winner != you] [S => C]'
@@ -55,7 +72,7 @@ GAME_LOST --> LOBBY_WAITING : 'GameEndedMsg [S => C]'
 GAME_WON --> LOBBY_WAITING : 'GameEndedMsg [S => C]'
 
 ' Odchod z běžící hry (hráč zůstává přihlášen, vrací se do lobby bez místnosti)
-IN_GAME --> LOBBY_WAITING : 'ForcedQuitMsg [C => S]'
+IN_GAME --> LOBBY_WAITING : 'ForcedQuitMsg [C => S] ★'
 
 ' Výpadek spojení a návrat do původního pod-stavu
 IN_GAME --> DISCONNECTED : 'ConnectionLost (ostatním DisconnectMsg)'
@@ -64,9 +81,23 @@ CONNECTED --> IN_GAME[H] : 'ReconnectMsg(nick) [C => S] / StateMsg [S => C] (ost
 CONNECTED --> CONNECTED : 'ErrorMsg (není co obnovit) [S => C]'
 DISCONNECTED --> [*] : 'ReconnectTimeout 60 s (ostatním PlayerRemovedMsg)'
 
-note right of DISCONNECTED
-  Výpadek mimo IN_GAME (CONNECTED, LOBBY_*)
-  relaci ukončí. Hráč se přihlásí znovu.
+note right of IN_GAME
+  Ve všech pod-stavech IN_GAME (stav nemění):
+  DisconnectMsg, ReconnectedMsg,
+  PlayerRemovedMsg [S => C]
 end note
+
+note right of DISCONNECTED
+  Výpadek mimo IN_GAME nemá obnovu:
+  hráč se přihlásí znovu (NicknameMsg).
+end note
+
+legend bottom left
+  ★  server požadavek potvrdí zprávou AckMsg [S => C]
+  ◆  server požadavek potvrdí zprávou NicknameOkMsg [S => C]
+  Přechod nastane až po potvrzení. Při chybě přijde místo potvrzení ErrorMsg a stav se nemění.
+  Text uvnitř stavu: zpráva v tomto stavu může přijít, stav nemění.
+  PingMsg / PongMsg (kontrola spojení) platí ve všech stavech a v grafu nejsou.
+endlegend
 
 @enduml

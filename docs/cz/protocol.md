@@ -249,12 +249,12 @@ S: PKR;ErrorMsg;2;message not allowed in this state
 
 1. **Úrovně stavů.** Diagram je pohled jednoho hráče. Stavy `HAND_*` a `GAME_*` jsou pod-stavy hráče uvnitř `IN_GAME`. Průběh ruky (preflop, flop, turn, river, showdown) není stav diagramu, řídí ho server.
 2. **Atribut místnosti.** Ve stavu `LOBBY_WAITING` hráč buď v místnosti je, nebo není. `JoinMsg` je platná jen bez místnosti, `LeaveMsg` a `ReadyMsg` jen v místnosti. Po `GameEndedMsg` a po `ForcedQuitMsg` je hráč v `LOBBY_WAITING` bez místnosti.
-3. **Potvrzení.** Každý požadavek má odpověď podle tabulky v sekci 3. V diagramu je `AckMsg` vynechán.
-4. **Zprávy, které stav nemění**, a proto nejsou v diagramu: `RoomInfoMsg` (platné v `LOBBY_WAITING` v místnosti a v `LOBBY_READY`), `PlayerActionMsg`, `BoardMsg`, `DisconnectMsg`, `ReconnectedMsg`, `PlayerRemovedMsg` (platné ve všech stavech `IN_GAME`), `PingMsg`/`PongMsg` (všude).
+3. **Potvrzení.** Každý požadavek má odpověď podle tabulky v sekci 3. V diagramu jsou požadavky potvrzované `AckMsg` označené ★ a `NicknameMsg` (potvrzení `NicknameOkMsg`) ◆, viz legenda diagramu.
+4. **Zprávy, které stav nemění**, jsou v diagramu jako interní přechody (text uvnitř stavu, bez šipky): `RoomInfoMsg` (v `LOBBY_WAITING` v místnosti a v `LOBBY_READY`), `PlayerActionMsg`, `BoardMsg` a `YourTurnMsg` na cizí nick (v `HAND_WAITING`, `HAND_FOLDED` a `GAME_LOST`). `DisconnectMsg`, `ReconnectedMsg`, `PlayerRemovedMsg` platí ve všech stavech `IN_GAME` a jsou v poznámce u `IN_GAME`. `PingMsg`/`PongMsg` (všude) v diagramu nejsou.
 5. **`RoomInfoMsg`** se posílá všem členům místnosti po každé změně (vstup, odchod, `ReadyMsg`, `ReadyCancelMsg`). Vstupující hráč ji dostane hned po `AckMsg`.
 6. **Začátek ruky.** Po `GameStartMsg` a `NewHandMsg` následují `PlayerActionMsg` pro `SB` a `BB`, potom `YourTurnMsg`. Hráč zůstává v `HAND_WAITING`, dokud nepřijde `YourTurnMsg` na jeho nick.
 7. **Konec ruky.** `HandEndMsg` se posílá vždy, i když ruka skončila tím, že všichni ostatní složili, odešli nebo byli vyřazeni (`showdown=0`). `GameEndMsg` tedy vždy následuje po `HandEndMsg`. Po `HandEndMsg` následuje po pauze buď `NewHandMsg`, nebo `GameEndMsg`.
-8. **All-in a vyřazení.** Hráč s all-in zůstává v `HAND_WAITING` do konce ruky. Hráč, který po `HandEndMsg` nemá žetony, dostane `BustedMsg` místo `NewHandMsg` a přejde do `GAME_LOST`. `BustedMsg` se posílá jen tehdy, když hra pokračuje, tedy když zbývají alespoň dva hráči se žetony. Ukončí-li vyřazení hru, přijde `GameEndMsg` jako obvykle.
+8. **All-in a vyřazení.** Hráč s all-in zůstává v `HAND_WAITING` do konce ruky. Hráč, který po `HandEndMsg` nemá žetony, dostane `BustedMsg`, přejde do `GAME_LOST` a další ruky sleduje jako divák (`NewHandMsg` bez karet). `BustedMsg` se posílá jen tehdy, když hra pokračuje, tedy když zbývají alespoň dva hráči se žetony. Ukončí-li vyřazení hru, přijde `GameEndMsg` jako obvykle.
 9. **Divák ve `GAME_LOST`.** Vyřazený hráč dál dostává zprávy z místnosti (`PlayerActionMsg`, `BoardMsg`, `HandEndMsg`, `GameEndMsg` ...), které stav nemění. Do lobby se vrací zprávou `GameEndedMsg` na konci hry, nebo dřív přes `ForcedQuitMsg`.
 10. **Reconnect.** Hráč, který se vrací, je na straně serveru nové spojení ve stavu `CONNECTED`. Po `StateMsg` se klient ocitne v pod-stavu podle `StateMsg`: `OUT` → `GAME_LOST`, `FOLDED` → `HAND_FOLDED`, ostatní → `HAND_WAITING`, a je-li na tahu, přijde `YourTurnMsg`. Vlastnosti místnosti, které si klient po svém pádu nepamatuje, nese `StateMsg` (`roomId`, `sb`, `bb`).
 11. **Vlastní stav `DISCONNECTED`.** Hráč v něm nemá žádné TCP spojení. Klient obnovuje spojení sám, uživatel nezasahuje.
@@ -263,14 +263,4 @@ S: PKR;ErrorMsg;2;message not allowed in this state
 
 ### Poznámka k úplnosti diagramu
 
-Všechny stavy z `protocol.md` jsou v `state_machine.puml` obsažené. Zprávy v diagramu chybí tyto:
-
-- `PongMsg`
-- `PingMsg`
-- `AckMsg`
-- `NicknameOkMsg`
-- `RoomInfoMsg`
-- `PlayerActionMsg`
-- `BoardMsg`
-
-Všechny kromě `NicknameOkMsg` tento dokument v sekci 8 vysvětluje jako zprávy, které stav nemění, nebo jako vynechané potvrzení. `NicknameOkMsg` je odpověď na `NicknameMsg`, která přechod `CONNECTED → LOBBY_WAITING` spouští, a v diagramu zatím není.
+Všechny stavy z `protocol.md` jsou v `state_machine.puml` obsažené. `AckMsg` a `NicknameOkMsg` jsou v diagramu jako značky u potvrzovaných požadavků (legenda). V diagramu chybí jen `PingMsg` a `PongMsg`. Platí ve všech stavech a stav nemění (sekce 7 a bod 4 výše).
