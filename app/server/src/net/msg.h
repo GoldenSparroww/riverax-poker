@@ -6,7 +6,7 @@
 #define MSG_PREFIX "PKR;"
 #define PREFIX_LEN (sizeof MSG_PREFIX - 1)
 
-// ErrorMsg codes (protocol.md, section 6)
+// ErrorMsg codes
 #define ERR_FORMAT 1       // unknown name, wrong number or type of arguments
 #define ERR_STATE 2        // msg not allowed in the current state
 #define ERR_NICK 3         // invalid or taken nickname
@@ -25,7 +25,7 @@
 #define ERR_TXT_GAME_RUNNING "game already running"
 #define ERR_TXT_RECONNECT "nothing to reconnect"
 
-// Msg names (protocol.md, sections 3 and 4), without MSG_PREFIX (session_send adds it)
+// Msg names, without MSG_PREFIX (session_send adds it)
 // client -> server
 #define MSG_PONG "PongMsg"
 #define MSG_NICKNAME "NicknameMsg"

@@ -50,7 +50,7 @@ typedef struct {
 } msg_def_t;
 
 /*
- * All msgs from the client (protocol.md, section 3). The state mask is a coarse check,
+ * All msgs from the client. The state mask is a coarse check,
  * finer conditions (e.g. JoinMsg only without a room) are checked by the handler.
  */
 static const msg_def_t g_msg_defs[] = {
@@ -148,7 +148,7 @@ void session_on_msg(conn_t *c, char *msg) {
     if (def->handle(c, fields + 1) != 0) // fields[1] -> msg's args
         return;
 
-    // only valid msgs count as activity (protocol.md, section 7)
+    // only valid msgs count as activity
     c->last_activity_ms = time_now_ms();
     // Every valid msg resets the coutner, excluding ping, it would hide a client sending garbage
     if (def->handle != session_handle_pong)
@@ -169,7 +169,7 @@ void session_on_close(conn_t *c) {
         return;
     }
 
-    // outside a game the session ends with the connection (protocol.md, section 7)
+    // outside a game the session ends with the connection
     room_t *const r = p->room;
     lobby_leave_room(p);
     if (r != NULL)

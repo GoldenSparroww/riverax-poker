@@ -68,6 +68,26 @@ def test_game_waits_for_disconnected_player_on_turn(game):
     assert t.all_next() == "PKR;PlayerActionMsg;ann;FOLD;10;1990;30"
 
 
+def test_reconnect_in_the_pause_between_hands(game):
+    t = game(1, ["ann", "bob"], "--hand-pause", "2", *QUIET)
+    opening(t)
+
+    # bob is away, ann folds: bob wins the blinds, the pause between hands starts
+    t.clients.pop("bob").close()
+    assert t.next("ann") == "PKR;DisconnectMsg;bob"
+    t.act("ann", "FOLD")
+    assert t.next("ann") == "PKR;HandEndMsg;0;bob:30;"
+
+    # back in the pause: pot and bets are 0 (the client goes to HAND_FINISH), nobody on turn
+    assert reconnect(t, "bob") == (
+        "PKR;StateMsg;1;10;20;ann;;0;;5H,QD;ann:1990:0:FOLDED,bob:2010:0:ACTIVE"
+    )
+    assert t.next("ann") == "PKR;ReconnectedMsg;bob"
+    # after the pause the next hand comes as usual (HAND_FINISH -> HAND_WAITING)
+    for nick in t.clients:
+        assert t.next(nick).startswith("PKR;NewHandMsg;bob;ann:1990,bob:2010;")
+
+
 def test_reconnect_timeout_removes_the_player(game):
     t = game(1, ["ann", "bob"], "--reconnect-timeout", "1", *QUIET)
     opening(t)

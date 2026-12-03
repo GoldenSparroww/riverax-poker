@@ -1,5 +1,6 @@
 """Part 2: networking layer - framing, invalid data, ping, silence timeout, player limit."""
 import signal
+import socket
 import time
 
 import pytest
@@ -90,6 +91,33 @@ def test_server_full_rejects_with_error(server):
     c4.send(b"PKR;PongMsg\n")
     assert not c4.wait_closed(timeout=0.3)
     assert not c2.wait_closed(timeout=0.1)
+
+
+def test_slow_reader_is_disconnected(server):
+    """A client that never reads fills its output buffer and is closed, the others go on."""
+    srv = server()
+    ann = srv.login("ann")
+
+    # slow asks for the room list again and again, but never reads the answers
+    slow = socket.socket()
+    slow.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+    slow.connect(("127.0.0.1", srv.port))
+    slow.sendall(b"PKR;NicknameMsg;slow\n")
+    srv.wait_for_log("logged in as 'slow'")
+    try:
+        for _ in range(500):
+            slow.sendall(b"PKR;RoomsMsg\n" * 1000)
+            if "output buffer full" in srv.log_text():
+                break
+    except OSError:
+        pass  # the server closed the connection in the middle of sending
+    srv.wait_for_log("closed: output buffer full (client does not read)")
+    srv.wait_for_log("player 'slow' logged out")
+    slow.close()
+
+    # the server still serves the others
+    ann.send(b"PKR;RoomsMsg\n")
+    assert ann.recv_msg().startswith("PKR;RoomListMsg;")
 
 
 def test_sigterm_stops_server_cleanly(server):

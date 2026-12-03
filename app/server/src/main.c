@@ -28,12 +28,10 @@ static void setup_signals(void) {
     // writing to a closed client socket must not kill the server with a signal recieved
     // C std, does not tell what happens after "handling", POSIX functions do
     // With SIG_IGN it does not matter
-    // TODO, try it without / how it would look with POSIX instead C11?
     signal(SIGPIPE, SIG_IGN);
 
     // Ctrl+C / kill stop the loop: poll() returns EINTR and the loop checks g_stop
     // (Linux never restarts poll(), the flags are cleared mainly for recv()/send())
-    // TODO, dig more into `struct sigaction sa`
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
     sa.sa_handler = on_stop_signal;

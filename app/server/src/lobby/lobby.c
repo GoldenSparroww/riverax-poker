@@ -97,7 +97,7 @@ void lobby_end_game(room_t *r) {
     for (int i = 0; i < r->player_count; i++) {
         player_t *const p = r->players[i];
 
-        // outside a game a lost connection ends the session (protocol.md, section 7)
+        // outside a game a lost connection ends the session
         if (player_is_disconnected(p)) {
             LOG_INFO("player '%s' logged out (disconnected at the game end)", p->nick);
             player_remove(p);

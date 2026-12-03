@@ -11,7 +11,7 @@
 #include "net/net.h"
 
 /*
- * States of the session automaton (state_machine.puml). DISCONNECTED is not a value: it is a
+ * States of the session automaton. DISCONNECTED is not a value: it is a
  * player without a connection (player_is_disconnected), its state is the sub-state to return to.
  */
 typedef enum {
