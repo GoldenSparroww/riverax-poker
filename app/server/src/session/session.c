@@ -173,7 +173,7 @@ void session_on_close(conn_t *c) {
     room_t *const r = p->room;
     lobby_leave_room(p);
     if (r != NULL)
-        lobby_multicast_room_info(r);
+        lobby_broadcast_room_info(r);
     LOG_INFO("player '%s' logged out", p->nick);
     player_remove(p);
 }

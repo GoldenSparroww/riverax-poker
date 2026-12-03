@@ -61,7 +61,7 @@ void lobby_leave_room(player_t *p) {
     LOG_INFO("player '%s' left room %d", p->nick, r->id);
 }
 
-void lobby_multicast_room_info(const room_t *r) {
+void lobby_broadcast_room_info(const room_t *r) {
     // per seat at most "," + nick + ":1"
     char list[MAX_ROOM_PLAYERS * (NICK_MAX_LEN + 3) + 1];
     size_t len = 0;

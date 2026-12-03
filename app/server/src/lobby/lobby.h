@@ -48,7 +48,7 @@ void lobby_drop_player(player_t *p);
 void lobby_end_game(room_t *r);
 
 /* Sends RoomInfoMsg (nick:ready of every seat) to all players in the room. */
-void lobby_multicast_room_info(const room_t *r);
+void lobby_broadcast_room_info(const room_t *r);
 
 /* Returns 1 if the room has enough players and all of them are ready. */
 int lobby_all_ready(const room_t *r);

@@ -47,7 +47,7 @@ int lobby_handle_join(conn_t *c, char **args) {
 
     lobby_join_room(p, r);
     session_send(c, "AckMsg");
-    lobby_multicast_room_info(r);
+    lobby_broadcast_room_info(r);
     return 0;
 }
 
@@ -59,7 +59,7 @@ int lobby_handle_leave(conn_t *c, char **args) {
 
     lobby_leave_room(c->player);
     session_send(c, "AckMsg");
-    lobby_multicast_room_info(r);
+    lobby_broadcast_room_info(r);
     return 0;
 }
 
@@ -74,7 +74,7 @@ int lobby_handle_ready(conn_t *c, char **args) {
     p->state = ST_LOBBY_READY;
     LOG_INFO("player '%s' is ready in room %d", p->nick, r->id);
     session_send(c, "AckMsg");
-    lobby_multicast_room_info(r);
+    lobby_broadcast_room_info(r);
 
     if (lobby_all_ready(r)) {
         LOG_INFO("room %d: all %d players ready", r->id, r->player_count);
@@ -90,6 +90,6 @@ int lobby_handle_ready_cancel(conn_t *c, char **args) {
     p->state = ST_LOBBY_WAITING;
     LOG_INFO("player '%s' is not ready in room %d", p->nick, p->room->id);
     session_send(c, "AckMsg");
-    lobby_multicast_room_info(p->room);
+    lobby_broadcast_room_info(p->room);
     return 0;
 }

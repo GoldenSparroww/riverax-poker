@@ -294,7 +294,7 @@ void net_to_send_buf(conn_t *c, const char *msg) {
 
     if (c->out_len + len + 1 > sizeof c->out) {
         // not closed right away: the caller may be iterating over players (e.g. sending
-        // RoomInfoMsg to a room in lobby_multicast_room_info) and closing would remove one of them; handle_other closes
+        // RoomInfoMsg to a room in lobby_broadcast_room_info) and closing would remove one of them; handle_other closes
         // it at the end of this loop iteration, the unsent output is dropped
         c->out_len = 0;
         net_set_preclosing_flag(c, "output buffer full (client does not read)");
