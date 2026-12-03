@@ -191,8 +191,8 @@ Reconnect hráče `petr` (nové TCP spojení):
 ```
 C: PKR;ReconnectMsg;petr
 S→petr: PKR;StateMsg;1;10;20;honza;petr;80;;7C,2H;honza:1940:60:ACTIVE,petr:1980:20:ACTIVE
-S→petr: PKR;YourTurnMsg;petr;40;100;30
 S→ostatním: PKR;ReconnectedMsg;petr
+S: PKR;YourTurnMsg;petr;40;100;30
 ```
 
 Chyba a nevalidní data:
@@ -239,7 +239,7 @@ S: PKR;ErrorMsg;2;message not allowed in this state
 - Server posílá `PingMsg` každých `DEFAULT_PING_INTERVAL` všem spojením (v každém stavu), klient odpovídá `PongMsg`. Klient také považuje spojení za ztracené, pokud `DEFAULT_SILENCE_TIMEOUT` nepřišla žádná zpráva od serveru.
 - Za aktivitu se počítá jakákoli přijatá platná zpráva, nejen `PongMsg`. Po `DEFAULT_SILENCE_TIMEOUT` bez aktivity nebo při pádu TCP spojení server spojení zavře.
 - **Mimo hru** (CONNECTED, LOBBY_WAITING, LOBBY_READY) zavření spojení ukončí relaci: hráč je odstraněn z místnosti a lobby, nick se uvolní. Klient se přihlásí znovu. Pokud server ještě drží staré spojení se stejným nickem (do `DEFAULT_SILENCE_TIMEOUT`), odpoví `ErrorMsg` 3 a klient to zkusí později.
-- **Ve hře** (IN_GAME) se hráč stává `DISCONNECTED`, ostatní dostanou `DisconnectMsg`. Klient se sám připojí novým TCP spojením a pošle `ReconnectMsg`. Server novému spojení přiřadí hráče podle nicku, pošle `StateMsg` a ostatním `ReconnectedMsg`. Je-li hráč na tahu, následuje `YourTurnMsg`.
+- **Ve hře** (IN_GAME) se hráč stává `DISCONNECTED`, ostatní dostanou `DisconnectMsg`. Klient se sám připojí novým TCP spojením a pošle `ReconnectMsg`. Server novému spojení přiřadí hráče podle nicku, pošle `StateMsg` a ostatním `ReconnectedMsg`. Je-li hráč na tahu, následuje `YourTurnMsg` všem s plným časem na tah.
 - `ReconnectMsg` je přijata jen pro hráče ve stavu `DISCONNECTED`. Pokud server výpadek ještě nezjistil (až `DEFAULT_SILENCE_TIMEOUT`), odpoví `ErrorMsg` 6. Klient to opakuje každé 2–3 s, každý pokus novým TCP spojením, nejvýše po dobu `DEFAULT_RECONNECT_TIMEOUT`.
 - Po `DEFAULT_RECONNECT_TIMEOUT` bez návratu je hráč vyřazen, ostatní dostanou `PlayerRemovedMsg`. Zbude-li jediný hráč, hra končí.
 - Na tah má hráč `DEFAULT_TURN_TIMEOUT`. Po vypršení server provede za hráče `CHECK`, je-li možný, jinak `FOLD`, a pošle ostatním příslušnou `PlayerActionMsg`.

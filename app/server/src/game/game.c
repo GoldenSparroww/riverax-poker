@@ -16,6 +16,8 @@
 #define CARDS_LIST_LEN (BOARD_CARDS * CARD_STR_LEN)  
 // for GameStartMsg/NewHandMsg (per seat at most "," + nick + ":" + uint (9 digits))
 #define SEAT_LIST_LEN (MAX_ROOM_PLAYERS * (NICK_MAX_LEN + UINT_MAX_DIGITS + 2) + 1)
+// for StateMsg (per seat at most "," + nick + ":" + stack + ":" + bet + ":" + "ACTIVE")
+#define STATE_LIST_LEN (MAX_ROOM_PLAYERS * (NICK_MAX_LEN + 2 * UINT_MAX_DIGITS + 6 + 4) + 1)
 
 static int g_turn_timeout_s = DEFAULT_TURN_TIMEOUT;
 static int g_hand_pause_s = DEFAULT_HAND_PAUSE;
@@ -30,11 +32,18 @@ static const char *const g_action_names[] = {
 // ===== FORWARD DECLARATIONS (to allow better functions readabilty/ordering) =====
 
 static int seat_of(const game_t *g, const player_t *p);
+static int pot_total(const game_t *g);
+static void cards_to_list(const card_t *cards, int n, const char *sep, char *out);
 static void put_chips(seat_t *s, int amount);
 #ifdef __GNUC__
 __attribute__((format(printf, 2, 3)))
 #endif
 static void broadcast(const game_t *g, const char *fmt, ...);
+#ifdef __GNUC__
+__attribute__((format(printf, 3, 4)))
+#endif
+static void broadcast_except(const game_t *g, int except, const char *fmt, ...);
+static void give_turn(struct room *r, int seat);
 static void advance(struct room *r, int from);
 static void start_round(struct room *r, int from);
 static void start_hand(struct room *r, const char *msg_name);
@@ -79,6 +88,23 @@ static int seat_next_pred(const game_t *g, int from, int (*pred)(const seat_t *)
     return -1;
 }
 
+/* Protocol "state" of the seat for StateMsg, DISC overrides the status of a seat in the hand. */
+static const char *seat_state_to_str(const seat_t *s) {
+    if (s->player != NULL && s->player->conn == NULL)
+        return "DISC";
+    switch (s->status) {
+    case SEAT_ACTIVE:
+        return "ACTIVE";
+    case SEAT_FOLDED:
+        return "FOLDED";
+    case SEAT_ALLIN:
+        return "ALLIN";
+    case SEAT_OUT:
+        break;
+    }
+    return "OUT";
+}
+
 // ===== PLAYER MANAGMENT =====
 
 void game_remove_player(struct player *p) {
@@ -111,6 +137,55 @@ void game_remove_player(struct player *p) {
         end_hand(r, 0);
 }
 
+void game_player_disconnected(struct player *p) {
+    struct room *const r = p->room;
+    game_t *const g = &r->game;
+    const int seat = seat_of(g, p);
+
+    broadcast(g, "DisconnectMsg;%s", p->nick);  // p has no connection, it gets nothing
+    // the game waits for the player on turn: no auto move, the reconnect timeout decides
+    if (g->phase == PHASE_BETTING && g->turn == seat)
+        g->deadline_ms = 0;
+}
+
+void game_player_reconnected(struct player *p) {
+    struct room *const r = p->room;
+    game_t *const g = &r->game;
+    const int seat = seat_of(g, p);
+    const seat_t *const me = &g->seats[seat];
+    const int pause = g->phase == PHASE_PAUSE;  // the pot is paid out, no bets until NewHandMsg
+
+    char board[CARDS_LIST_LEN];
+    cards_to_list(g->board, g->board_count, ",", board);
+
+    char cards[CARDS_LIST_LEN] = "";
+    if (me->status != SEAT_OUT)
+        cards_to_list(me->hole, HOLE_CARDS, ",", cards);
+
+    // e.g. ann:1940:60:ACTIVE,bob:1980:20:DISC
+    char seats[STATE_LIST_LEN];
+    size_t len = 0;
+    seats[0] = '\0';
+    for (int i = 0; i < g->seat_count; i++) {
+        const seat_t *const s = &g->seats[i];
+        len += (size_t)snprintf(
+            seats + len, sizeof seats - len, "%s%s:%d:%d:%s",
+            i > 0 ? "," : "", s->nick, s->stack, pause ? 0 : s->bet, seat_state_to_str(s)
+        );
+    }
+
+    session_send(
+        p->conn, "StateMsg;%d;%d;%d;%s;%s;%d;%s;%s;%s",
+        r->id, r->cfg.sb, r->cfg.bb, g->seats[g->dealer].nick,
+        g->turn >= 0 ? g->seats[g->turn].nick : "", pause ? 0 : pot_total(g), board, cards, seats
+    );
+    broadcast_except(g, seat, "ReconnectedMsg;%s", p->nick);
+
+    // back on turn: a new YourTurnMsg to everyone with the full turn timer
+    if (g->phase == PHASE_BETTING && g->turn == seat)
+        give_turn(r, seat);
+}
+
 // ===== TIME AND EVENTS =====
 
 void game_on_tick(int64_t now_ms) {
@@ -118,6 +193,7 @@ void game_on_tick(int64_t now_ms) {
         struct room *const r = lobby_find_room(id);
         game_t *const g = &r->game;
 
+        // If game not started OR game is waiting for player to recconect OR not yet deadline for next event
         if (r->status != ROOM_GAME || g->deadline_ms == 0 || now_ms < g->deadline_ms)
             continue;
 
@@ -198,23 +274,40 @@ static void cards_to_list(const card_t *cards, int n, const char *sep, char *out
     }
 }
 
+/* Sends the msg to every connected player seated in the game except the seat (-1 = none). */
+static void vbroadcast(const game_t *g, int except, const char *fmt, va_list ap) {
+    char buf[NET_MAX_OUT_MSG];
+
+    vsnprintf(buf, sizeof buf, fmt, ap);
+    for (int i = 0; i < g->seat_count; i++) {
+        const player_t *const p = g->seats[i].player;
+        if (i != except && p != NULL && p->conn != NULL)
+            session_send(p->conn, "%s", buf);
+    }
+}
+
 /* Sends the msg to every player still seated in the game, the busted spectators included. */
 #ifdef __GNUC__
 __attribute__((format(printf, 2, 3)))
 #endif
 static void broadcast(const game_t *g, const char *fmt, ...) {
-    char buf[NET_MAX_OUT_MSG];
     va_list ap;
 
     va_start(ap, fmt);
-    vsnprintf(buf, sizeof buf, fmt, ap);
+    vbroadcast(g, -1, fmt, ap);
     va_end(ap);
+}
 
-    for (int i = 0; i < g->seat_count; i++) {
-        const player_t *const p = g->seats[i].player;
-        if (p != NULL && p->conn != NULL)
-            session_send(p->conn, "%s", buf);
-    }
+/* Like broadcast(), but the player at the seat except does not get the msg. */
+#ifdef __GNUC__
+__attribute__((format(printf, 3, 4)))
+#endif
+static void broadcast_except(const game_t *g, int except, const char *fmt, ...) {
+    va_list ap;
+
+    va_start(ap, fmt);
+    vbroadcast(g, except, fmt, ap);
+    va_end(ap);
 }
 
 /* PlayerActionMsg of the seat to everyone, amount = the bet of the seat in this round. */
@@ -336,7 +429,8 @@ static void give_turn(struct room *r, int seat) {
     seat_t *const s = &g->seats[seat];
 
     g->turn = seat;
-    g->deadline_ms = time_now_ms() + (int64_t)g_turn_timeout_s * 1000;
+    // a DISCONNECTED player has no turn timer, the game waits for it (or its reconnect timeout)
+    g->deadline_ms = s->player->conn != NULL ? time_now_ms() + (int64_t)g_turn_timeout_s * 1000 : 0;
     set_player_state(s, ST_HAND_DECISION);
     broadcast(
         g, "YourTurnMsg;%s;%d;%d;%d",
@@ -377,13 +471,16 @@ static void end_pause(struct room *r) {
     for (int i = 0; i < g->seat_count; i++) {
         seat_t *const s = &g->seats[i];
 
-        if (s->status == SEAT_OUT || s->stack > 0)
-            continue;
+        if (s->status == SEAT_OUT || s->stack > 0) continue;
+
+        // A player who has been eliminated and disconnected gets “OUT” 
+        // and will be set “GAME_LOST,” but without “BustedMsg”
         s->status = SEAT_OUT;
         LOG_INFO("room %d: '%s' busted", r->id, s->nick);
         if (s->player != NULL) {
             s->player->state = ST_GAME_LOST;
-            session_send(s->player->conn, "BustedMsg");
+            if (s->player->conn != NULL)  // a DISCONNECTED one learns it from StateMsg (OUT)
+                session_send(s->player->conn, "BustedMsg");
         }
     }
 
@@ -582,7 +679,8 @@ static void start_hand(struct room *r, const char *msg_name) {
             cards_to_list(s->hole, HOLE_CARDS, ",", cards);
             s->player->state = ST_HAND_WAITING;
         }
-        session_send(s->player->conn, "%s;%s;%s;%s", msg_name, dealer, seats, cards);
+        if (s->player->conn != NULL)  // DISCONNECTED: plays on, gets the cards in StateMsg
+            session_send(s->player->conn, "%s;%s;%s;%s", msg_name, dealer, seats, cards);
     }
 
     // heads-up: the dealer is the small blind (and acts first before the flop)

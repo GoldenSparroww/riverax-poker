@@ -7,9 +7,13 @@
 
 #include <stdint.h>
 
+#include "config/config.h"
 #include "net/net.h"
 
-/* States of the session automaton (state_machine.puml), DISCONNECTED comes with the reconnect. */
+/*
+ * States of the session automaton (state_machine.puml). DISCONNECTED is not a value: it is a
+ * player without a connection (player_is_disconnected), its state is the sub-state to return to.
+ */
 typedef enum {
     ST_CONNECTED,        // TCP connection without a logged-in player
     ST_LOBBY_WAITING,    // logged in, in a room or without one (player->room)
@@ -30,8 +34,14 @@ typedef enum {
  */
 void session_on_msg(conn_t *c, char *msg);
 
-/* Called after the connection was closed. The connection must not be used for sending. */
+/*
+ * Called after the connection was closed. The connection must not be used for sending.
+ * A player in a running game becomes DISCONNECTED, anywhere else the session ends.
+ */
 void session_on_close(conn_t *c);
+
+/* Stores the reconnect timeout. */
+void session_init(const config_t *cfg);
 
 /* Queues "PKR;" + formatted msg (without '\n') for sending. */
 #ifdef __GNUC__
@@ -48,7 +58,7 @@ int session_reject(conn_t *c, int code, const char *text);
 /* Like session_reject(), but sends ActionErrorMsg (an invalid move, the player stays on turn). */
 int session_reject_action(conn_t *c, const char *text);
 
-/* Handles the expired timers of the session layer (game timers), called every loop iteration. */
+/* Handles the expired timers (reconnect timeouts, game timers), called every loop iteration. */
 void session_on_tick(int64_t now_ms);
 
 /* The nearest timer of the session layer (monotonic ms), 0 if there is none. */

@@ -41,7 +41,10 @@ void lobby_leave_room(player_t *p);
 /* Removes the player from its room without RoomInfoMsg (a player leaving a running game). */
 void lobby_drop_player(player_t *p);
 
-/* After a game: all its players go to LOBBY_WAITING without a room, the room is empty and waits. */
+/*
+ * After a game: all its players go to LOBBY_WAITING without a room (DISCONNECTED ones are
+ * logged out), the room is empty and waits.
+ */
 void lobby_end_game(room_t *r);
 
 /* Sends RoomInfoMsg (nick:ready of every seat) to all players in the room. */

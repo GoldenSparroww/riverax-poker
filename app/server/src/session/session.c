@@ -19,6 +19,13 @@
 #define STATE_BIT(s) (1u << (s))
 // Bit mask of 1 for all valid states (1u << 4 -> 10000; 10000 - 1 = 01111)
 #define ALL_STATES ((1u << ST_COUNT) - 1)
+// all sub-states of IN_GAME
+#define IN_GAME_STATES ( \
+    STATE_BIT(ST_HAND_WAITING) | STATE_BIT(ST_HAND_DECISION) | STATE_BIT(ST_HAND_FOLDED) | \
+    STATE_BIT(ST_HAND_FINISH) | STATE_BIT(ST_GAME_LOST) | STATE_BIT(ST_GAME_WON) \
+)
+
+static int g_reconnect_timeout_s = DEFAULT_RECONNECT_TIMEOUT;
 
 static const char *const g_state_names[] = {
     [ST_CONNECTED] = "CONNECTED",
@@ -50,6 +57,7 @@ static const msg_def_t g_msg_defs[] = {
     // session (session/handlers.c)
     { "PongMsg",        0, 0, ALL_STATES,                  session_handle_pong },
     { "NicknameMsg",    1, 1, STATE_BIT(ST_CONNECTED),     session_handle_nickname },
+    { "ReconnectMsg",   1, 1, STATE_BIT(ST_CONNECTED),     session_handle_reconnect },
     { "CorrectQuitMsg", 0, 0, STATE_BIT(ST_LOBBY_WAITING), session_handle_correct_quit },
     // lobby (lobby/handlers.c)
     { "RoomsMsg",       0, 0, STATE_BIT(ST_LOBBY_WAITING), lobby_handle_rooms_list },
@@ -59,6 +67,7 @@ static const msg_def_t g_msg_defs[] = {
     { "ReadyCancelMsg", 0, 0, STATE_BIT(ST_LOBBY_READY),   lobby_handle_ready_cancel },
     // game (game/handlers.c)
     { "ActionMsg",      1, 2, STATE_BIT(ST_HAND_DECISION), game_handle_action },
+    { "ForcedQuitMsg",  0, 0, IN_GAME_STATES,              game_handle_forced_quit },
 };
 
 /* Current state of the connection in the session automaton. */
@@ -152,24 +161,45 @@ void session_on_close(conn_t *c) {
     if (p == NULL)
         return;
 
-    // the session ends with the connection (protocol.md, section 7), in a game the player
-    // leaves it for now (DISCONNECTED and the reconnect come in part 7)
+    // in a game the player becomes DISCONNECTED: keeps its seat and waits for ReconnectMsg
     if (p->room != NULL && p->room->status == ROOM_GAME) {
-        game_remove_player(p);
-    } else {
-        room_t *const r = p->room;
-        lobby_leave_room(p);
-        if (r != NULL)
-            lobby_multicast_room_info(r);
+        player_disconnect(p, time_now_ms() + (int64_t)g_reconnect_timeout_s * 1000);
+        LOG_INFO("player '%s' disconnected, waiting %d s to reconnect", p->nick, g_reconnect_timeout_s);
+        game_player_disconnected(p);
+        return;
     }
+
+    // outside a game the session ends with the connection (protocol.md, section 7)
+    room_t *const r = p->room;
+    lobby_leave_room(p);
+    if (r != NULL)
+        lobby_multicast_room_info(r);
     LOG_INFO("player '%s' logged out", p->nick);
     player_remove(p);
 }
 
+void session_init(const config_t *cfg) {
+    g_reconnect_timeout_s = cfg->reconnect_timeout;
+}
+
 void session_on_tick(int64_t now_ms) {
+    player_t *p;
+
+    // DISCONNECTED players that did not come back in time leave the game and are logged out
+    while ((p = player_find_expired(now_ms)) != NULL) {
+        LOG_INFO("player '%s' did not reconnect in time", p->nick);
+        game_remove_player(p);
+        LOG_INFO("player '%s' logged out", p->nick);
+        player_remove(p);
+    }
     game_on_tick(now_ms);
 }
 
 int64_t session_next_deadline_ms(void) {
-    return game_next_event_deadline_ms();
+    const int64_t game = game_next_event_deadline_ms();
+    const int64_t reconnect = player_next_deadline_ms();
+
+    if (game == 0 || (reconnect != 0 && reconnect < game))
+        return reconnect;
+    return game;
 }

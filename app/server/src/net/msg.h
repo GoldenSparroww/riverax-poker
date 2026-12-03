@@ -23,6 +23,7 @@
 #define ERR_TXT_ROOM_NOT_FOUND "room not found"
 #define ERR_TXT_ROOM_FULL "room is full"
 #define ERR_TXT_GAME_RUNNING "game already running"
+#define ERR_TXT_RECONNECT "nothing to reconnect"
 
 #define MSG_PING MSG_PREFIX "PingMsg"
 

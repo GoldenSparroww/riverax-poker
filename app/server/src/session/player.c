@@ -34,5 +34,43 @@ void player_remove(player_t *p) {
         p->conn->player = NULL;
     p->conn = NULL;
     p->room = NULL;
+    p->reconnect_deadline_ms = 0;
     p->nick[0] = '\0';
+}
+
+int player_is_disconnected(const player_t *p) {
+    return p->nick[0] != '\0' && p->conn == NULL;
+}
+
+void player_disconnect(player_t *p, int64_t deadline_ms) {
+    if (p->conn != NULL)
+        p->conn->player = NULL;
+    p->conn = NULL;
+    p->reconnect_deadline_ms = deadline_ms;
+}
+
+void player_reconnect(player_t *p, conn_t *c) {
+    p->conn = c;
+    p->reconnect_deadline_ms = 0;
+    c->player = p;
+}
+
+player_t *player_find_expired(int64_t now_ms) {
+    for (int i = 0; i < LIMIT_MAX_PLAYERS_TOTAL; i++) {
+        player_t *const p = &g_players[i];
+        if (player_is_disconnected(p) && now_ms >= p->reconnect_deadline_ms)
+            return p;
+    }
+    return NULL;
+}
+
+int64_t player_next_deadline_ms(void) {
+    int64_t next = 0;
+
+    for (int i = 0; i < LIMIT_MAX_PLAYERS_TOTAL; i++) {
+        const player_t *const p = &g_players[i];
+        if (player_is_disconnected(p) && (next == 0 || p->reconnect_deadline_ms < next))
+            next = p->reconnect_deadline_ms;
+    }
+    return next;
 }

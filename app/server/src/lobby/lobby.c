@@ -95,8 +95,16 @@ int lobby_all_ready(const room_t *r) {
 
 void lobby_end_game(room_t *r) {
     for (int i = 0; i < r->player_count; i++) {
-        r->players[i]->room = NULL;
-        r->players[i]->state = ST_LOBBY_WAITING;
+        player_t *const p = r->players[i];
+
+        // outside a game a lost connection ends the session (protocol.md, section 7)
+        if (player_is_disconnected(p)) {
+            LOG_INFO("player '%s' logged out (disconnected at the game end)", p->nick);
+            player_remove(p);
+            continue;
+        }
+        p->room = NULL;
+        p->state = ST_LOBBY_WAITING;
     }
     r->player_count = 0;
     r->status = ROOM_WAIT;

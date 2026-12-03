@@ -29,7 +29,7 @@ Co se děje podle situace:
 | hráč se vrátí do `DEFAULT_RECONNECT_TIMEOUT` | `StateMsg`, ostatním `ReconnectedMsg`, hraje dál |
 | `DEFAULT_RECONNECT_TIMEOUT` vyprší | hráč je složen (jeho sázky zůstávají v potu, zbylé žetony zanikají), ostatní dostanou `PlayerRemovedMsg`, hra pokračuje; zbude-li jeden hráč, hra končí |
 
-Odpojení tak může nejvýše zastavit hru na zbytek `DEFAULT_RECONNECT_TIMEOUT` a jen v okamžiku, kdy je řada na něm. Nikdy se nečeká `DEFAULT_TURN_TIMEOUT` + `DEFAULT_RECONNECT_TIMEOUT`. Odpojený hráč nikdy nepřechází do `GAME_LOST`: bez spojení nemá komu zprávy posílat, a po vyřazení jeho relace končí (viz `protocol.md`, sekce 7).
+Odpojení tak může nejvýše zastavit hru na zbytek `DEFAULT_RECONNECT_TIMEOUT` a jen v okamžiku, kdy je řada na něm. Nikdy se nečeká `DEFAULT_TURN_TIMEOUT` + `DEFAULT_RECONNECT_TIMEOUT`. Po vypršení `DEFAULT_RECONNECT_TIMEOUT` se odpojený hráč nestává divákem (`GAME_LOST`): je odebrán a jeho relace končí (viz `protocol.md`, sekce 7). Přijde-li o žetony během odpojení, je vyřazen jako ostatní (`OUT`, `BustedMsg` nemá komu přijít). Vrátí-li se včas, `StateMsg` ho ukáže jako `OUT` a dál je divák.
 
 ### 3. `ForcedQuitMsg`
 

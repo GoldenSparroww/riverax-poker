@@ -1,4 +1,5 @@
 #include "session/handlers.h"
+#include "game/game.h"
 #include "lobby/lobby.h"
 #include "log/log.h"
 #include "net/msg.h"
@@ -29,6 +30,20 @@ int session_handle_nickname(conn_t *c, char **args) {
     p->state = ST_LOBBY_WAITING;
     LOG_INFO("conn #%d: logged in as '%s'", c->id, p->nick);
     session_send(c, "NicknameOkMsg");
+    return 0;
+}
+
+int session_handle_reconnect(conn_t *c, char **args) {
+    const char *const nick = args[0];
+    // an invalid nick cannot belong to any player (and "" would match a free slot)
+    player_t *const p = msg_is_valid_nick(nick) ? player_find(nick) : NULL;
+
+    if (p == NULL || !player_is_disconnected(p))
+        return session_reject(c, ERR_RECONNECT, ERR_TXT_RECONNECT);
+
+    player_reconnect(p, c);
+    LOG_INFO("conn #%d: player '%s' reconnected", c->id, p->nick);
+    game_player_reconnected(p);
     return 0;
 }
 

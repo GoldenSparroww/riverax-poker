@@ -19,7 +19,7 @@
 struct player;  // defined by the session layer
 struct room;    // defined by the lobby module
 
-/* Status of a seat in the hand (protocol type "stav", DISC comes with the reconnect). */
+/* Status of a seat in the hand (protocol type "stav"; DISC = seated player without a connection). */
 typedef enum {
     SEAT_ACTIVE,  // in the hand, can act
     SEAT_FOLDED,  // folded, its chips stay in the pot
@@ -99,6 +99,18 @@ void game_action(struct player *p, action_t a, int amount);
  * and the rest of its stack is lost. The others get PlayerRemovedMsg.
  */
 void game_remove_player(struct player *p);
+
+/*
+ * The player lost its connection (DISCONNECTED, it keeps its seat and plays on): the others
+ * get DisconnectMsg. If it is on turn, the turn timer stops, the game waits for it.
+ */
+void game_player_disconnected(struct player *p);
+
+/*
+ * The DISCONNECTED player is back (already bound to the new connection): StateMsg to it,
+ * ReconnectedMsg to the others and, if it is on turn, YourTurnMsg with the full turn timer.
+ */
+void game_player_reconnected(struct player *p);
 
 /* Handles the expired timers of all games (auto check / fold, end of the pause). */
 void game_on_tick(int64_t now_ms);

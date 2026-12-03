@@ -13,6 +13,7 @@
 #include "game/game.h"
 #include "lobby/lobby.h"
 #include "net/net.h"
+#include "session/session.h"
 
 static volatile sig_atomic_t g_stop = 0;
 
@@ -84,6 +85,7 @@ int main(int argc, char **argv) {
 
     lobby_init(&cfg);
     game_init(&cfg);
+    session_init(&cfg);
     const int result = net_run(&cfg, &g_stop);
     
     LOG_INFO("server stopped");

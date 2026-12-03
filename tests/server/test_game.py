@@ -20,6 +20,8 @@ class Table:
         for nick in nicks:
             c = srv.login(nick)
             c.send(f"PKR;JoinMsg;{room_id}\n".encode())
+            # everyone must be seated before the first ReadyMsg, else the game starts early
+            assert c.recv_msg() == ACK
             self.clients[nick] = c
         for c in self.clients.values():
             c.send(b"PKR;ReadyMsg\n")
@@ -216,17 +218,6 @@ def test_all_in_runs_out_the_board_and_ends_the_game(game):
     assert t.next("ann") == "PKR;RoomListMsg;1:0:2:WAIT:2000:10:20,2:0:3:WAIT:2000:10:20"
     ann.send(b"PKR;JoinMsg;1\n")
     assert t.next("ann") == ACK
-
-
-def test_leaving_player_loses_the_hand_and_the_game(game):
-    t = game(1, ["ann", "bob"])
-    opening(t)
-    t.clients.pop("bob").close()
-    assert t.all_next() == "PKR;PlayerRemovedMsg;bob"
-    assert t.all_next() == "PKR;HandEndMsg;0;ann:30;"
-    assert t.all_next() == "PKR;GameEndMsg;ann"
-    assert t.all_next() == "PKR;GameEndedMsg"
-    t.srv.wait_for_log("'bob' removed from the game")
 
 
 def test_side_pot_and_busted(game):
