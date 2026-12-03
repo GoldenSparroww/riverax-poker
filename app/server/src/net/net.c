@@ -175,7 +175,7 @@ static void accept_all(int listen_fd) {
             // best effort, a fresh socket has an empty send buffer
             char msg[64];
             const int len = snprintf(
-                msg, sizeof msg, MSG_PREFIX "ErrorMsg;%d;%s\n", ERR_SERVER_FULL, ERR_TXT_SERVER_FULL
+                msg, sizeof msg, MSG_PREFIX MSG_ERROR ";%d;%s\n", ERR_SERVER_FULL, ERR_TXT_SERVER_FULL
             );
             if (send(fd, msg, (size_t)len, MSG_NOSIGNAL) < 0)
                 LOG_DEBUG("cannot send server-full error: %s", strerror(errno));
@@ -258,7 +258,7 @@ static void handle_other(const config_t *cfg, int64_t *next_ping_ms) {
             continue;
         }
         if (ping_due)
-            net_to_send_buf(c, MSG_PING);
+            net_to_send_buf(c, MSG_PREFIX MSG_PING);
     }
 }
 

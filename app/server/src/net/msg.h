@@ -25,7 +25,40 @@
 #define ERR_TXT_GAME_RUNNING "game already running"
 #define ERR_TXT_RECONNECT "nothing to reconnect"
 
-#define MSG_PING MSG_PREFIX "PingMsg"
+// Msg names (protocol.md, sections 3 and 4), without MSG_PREFIX (session_send adds it)
+// client -> server
+#define MSG_PONG "PongMsg"
+#define MSG_NICKNAME "NicknameMsg"
+#define MSG_RECONNECT "ReconnectMsg"
+#define MSG_CORRECT_QUIT "CorrectQuitMsg"
+#define MSG_ROOMS "RoomsMsg"
+#define MSG_JOIN "JoinMsg"
+#define MSG_LEAVE "LeaveMsg"
+#define MSG_READY "ReadyMsg"
+#define MSG_READY_CANCEL "ReadyCancelMsg"
+#define MSG_ACTION "ActionMsg"
+#define MSG_FORCED_QUIT "ForcedQuitMsg"
+// server -> client
+#define MSG_PING "PingMsg"
+#define MSG_ACK "AckMsg"
+#define MSG_ERROR "ErrorMsg"
+#define MSG_ACTION_ERROR "ActionErrorMsg"
+#define MSG_NICKNAME_OK "NicknameOkMsg"
+#define MSG_ROOM_LIST "RoomListMsg"
+#define MSG_ROOM_INFO "RoomInfoMsg"
+#define MSG_GAME_START "GameStartMsg"
+#define MSG_NEW_HAND "NewHandMsg"
+#define MSG_YOUR_TURN "YourTurnMsg"
+#define MSG_PLAYER_ACTION "PlayerActionMsg"
+#define MSG_BOARD "BoardMsg"
+#define MSG_HAND_END "HandEndMsg"
+#define MSG_GAME_END "GameEndMsg"
+#define MSG_GAME_ENDED "GameEndedMsg"
+#define MSG_DISCONNECT "DisconnectMsg"
+#define MSG_RECONNECTED "ReconnectedMsg"
+#define MSG_PLAYER_REMOVED "PlayerRemovedMsg"
+#define MSG_BUSTED "BustedMsg"
+#define MSG_STATE "StateMsg"
 
 #define MSG_MAX_FIELDS 4  // name + at most 3 args, more is always an invalid format
 #define NICK_MIN_LEN 3

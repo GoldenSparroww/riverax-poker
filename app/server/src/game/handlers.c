@@ -23,7 +23,7 @@ int game_handle_action(conn_t *c, char **args) {
     if (error != NULL)
         return session_reject_action(c, error);
 
-    session_send(c, "AckMsg");
+    session_send(c, MSG_ACK);
     game_action(c->player, a, amount);
     return 0;
 }
@@ -32,7 +32,7 @@ int game_handle_forced_quit(conn_t *c, char **args) {
     player_t *const p = c->player;
 
     (void)args;
-    session_send(c, "AckMsg");
+    session_send(c, MSG_ACK);
     game_remove_player(p);  // PlayerRemovedMsg to the others, p is not in the room any more
     p->state = ST_LOBBY_WAITING;
     LOG_INFO("player '%s' quit the game, back in the lobby", p->nick);

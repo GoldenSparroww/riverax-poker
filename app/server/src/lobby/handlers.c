@@ -23,7 +23,7 @@ int lobby_handle_rooms_list(conn_t *c, char **args) {
             r->status == ROOM_GAME ? "GAME" : "WAIT", r->cfg.buy_in, r->cfg.sb, r->cfg.bb
         );
     }
-    session_send(c, "RoomListMsg;%s", list);
+    session_send(c, MSG_ROOM_LIST ";%s", list);
     return 0;
 }
 
@@ -46,7 +46,7 @@ int lobby_handle_join(conn_t *c, char **args) {
         return session_reject(c, ERR_ROOM, ERR_TXT_ROOM_FULL);
 
     lobby_join_room(p, r);
-    session_send(c, "AckMsg");
+    session_send(c, MSG_ACK);
     lobby_broadcast_room_info(r);
     return 0;
 }
@@ -58,7 +58,7 @@ int lobby_handle_leave(conn_t *c, char **args) {
         return session_reject(c, ERR_STATE, ERR_TXT_STATE);
 
     lobby_leave_room(c->player);
-    session_send(c, "AckMsg");
+    session_send(c, MSG_ACK);
     lobby_broadcast_room_info(r);
     return 0;
 }
@@ -73,7 +73,7 @@ int lobby_handle_ready(conn_t *c, char **args) {
 
     p->state = ST_LOBBY_READY;
     LOG_INFO("player '%s' is ready in room %d", p->nick, r->id);
-    session_send(c, "AckMsg");
+    session_send(c, MSG_ACK);
     lobby_broadcast_room_info(r);
 
     if (lobby_all_ready(r)) {
@@ -89,7 +89,7 @@ int lobby_handle_ready_cancel(conn_t *c, char **args) {
     (void)args;
     p->state = ST_LOBBY_WAITING;
     LOG_INFO("player '%s' is not ready in room %d", p->nick, p->room->id);
-    session_send(c, "AckMsg");
+    session_send(c, MSG_ACK);
     lobby_broadcast_room_info(p->room);
     return 0;
 }

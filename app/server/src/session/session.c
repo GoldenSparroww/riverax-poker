@@ -55,19 +55,19 @@ typedef struct {
  */
 static const msg_def_t g_msg_defs[] = {
     // session (session/handlers.c)
-    { "PongMsg",        0, 0, ALL_STATES,                  session_handle_pong },
-    { "NicknameMsg",    1, 1, STATE_BIT(ST_CONNECTED),     session_handle_nickname },
-    { "ReconnectMsg",   1, 1, STATE_BIT(ST_CONNECTED),     session_handle_reconnect },
-    { "CorrectQuitMsg", 0, 0, STATE_BIT(ST_LOBBY_WAITING), session_handle_correct_quit },
+    { MSG_PONG,         0, 0, ALL_STATES,                   session_handle_pong },
+    { MSG_NICKNAME,     1, 1, STATE_BIT(ST_CONNECTED),      session_handle_nickname },
+    { MSG_RECONNECT,    1, 1, STATE_BIT(ST_CONNECTED),      session_handle_reconnect },
+    { MSG_CORRECT_QUIT, 0, 0, STATE_BIT(ST_LOBBY_WAITING),  session_handle_correct_quit },
     // lobby (lobby/handlers.c)
-    { "RoomsMsg",       0, 0, STATE_BIT(ST_LOBBY_WAITING), lobby_handle_rooms_list },
-    { "JoinMsg",        1, 1, STATE_BIT(ST_LOBBY_WAITING), lobby_handle_join },
-    { "LeaveMsg",       0, 0, STATE_BIT(ST_LOBBY_WAITING), lobby_handle_leave },
-    { "ReadyMsg",       0, 0, STATE_BIT(ST_LOBBY_WAITING), lobby_handle_ready },
-    { "ReadyCancelMsg", 0, 0, STATE_BIT(ST_LOBBY_READY),   lobby_handle_ready_cancel },
+    { MSG_ROOMS,        0, 0, STATE_BIT(ST_LOBBY_WAITING),  lobby_handle_rooms_list },
+    { MSG_JOIN,         1, 1, STATE_BIT(ST_LOBBY_WAITING),  lobby_handle_join },
+    { MSG_LEAVE,        0, 0, STATE_BIT(ST_LOBBY_WAITING),  lobby_handle_leave },
+    { MSG_READY,        0, 0, STATE_BIT(ST_LOBBY_WAITING),  lobby_handle_ready },
+    { MSG_READY_CANCEL, 0, 0, STATE_BIT(ST_LOBBY_READY),    lobby_handle_ready_cancel },
     // game (game/handlers.c)
-    { "ActionMsg",      1, 2, STATE_BIT(ST_HAND_DECISION), game_handle_action },
-    { "ForcedQuitMsg",  0, 0, IN_GAME_STATES,              game_handle_forced_quit },
+    { MSG_ACTION,       1, 2, STATE_BIT(ST_HAND_DECISION),  game_handle_action },
+    { MSG_FORCED_QUIT,  0, 0, IN_GAME_STATES,               game_handle_forced_quit },
 };
 
 /* Current state of the connection in the session automaton. */
@@ -104,12 +104,12 @@ static int count_invalid(conn_t *c, const char *text) {
 }
 
 int session_reject(conn_t *c, int code, const char *text) {
-    session_send(c, "ErrorMsg;%d;%s", code, text);
+    session_send(c, MSG_ERROR ";%d;%s", code, text);
     return count_invalid(c, text);
 }
 
 int session_reject_action(conn_t *c, const char *text) {
-    session_send(c, "ActionErrorMsg;%s", text);
+    session_send(c, MSG_ACTION_ERROR ";%s", text);
     return count_invalid(c, text);
 }
 

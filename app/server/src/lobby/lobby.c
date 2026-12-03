@@ -77,7 +77,7 @@ void lobby_broadcast_room_info(const room_t *r) {
 
     for (int i = 0; i < r->player_count; i++) {
         if (r->players[i]->conn != NULL)
-            session_send(r->players[i]->conn, "RoomInfoMsg;%d;%s", r->id, list);
+            session_send(r->players[i]->conn, MSG_ROOM_INFO ";%d;%s", r->id, list);
     }
 }
 

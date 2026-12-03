@@ -10,6 +10,7 @@
 #include "log/log.h"
 #include "session/player.h"
 #include "session/session.h"
+#include "net/msg.h"
 
 // Macros for lenght of argument in messages
 // for BoardMsg/GameStartMsg/NewHandMsg...
@@ -128,7 +129,7 @@ void game_remove_player(struct player *p) {
         return;
     }
 
-    broadcast(g, "PlayerRemovedMsg;%s", s->nick);
+    broadcast(g, MSG_PLAYER_REMOVED ";%s", s->nick);
     if (g->phase != PHASE_BETTING)
         return;  // the pause ends with the game end if only one player has chips
     if (was_on_turn)
@@ -142,7 +143,7 @@ void game_player_disconnected(struct player *p) {
     game_t *const g = &r->game;
     const int seat = seat_of(g, p);
 
-    broadcast(g, "DisconnectMsg;%s", p->nick);  // p has no connection, it gets nothing
+    broadcast(g, MSG_DISCONNECT ";%s", p->nick);  // p has no connection, it gets nothing
     // the game waits for the player on turn: no auto move, the reconnect timeout decides
     if (g->phase == PHASE_BETTING && g->turn == seat)
         g->deadline_ms = 0;
@@ -175,11 +176,11 @@ void game_player_reconnected(struct player *p) {
     }
 
     session_send(
-        p->conn, "StateMsg;%d;%d;%d;%s;%s;%d;%s;%s;%s",
+        p->conn, MSG_STATE ";%d;%d;%d;%s;%s;%d;%s;%s;%s",
         r->id, r->cfg.sb, r->cfg.bb, g->seats[g->dealer].nick,
         g->turn >= 0 ? g->seats[g->turn].nick : "", pause ? 0 : pot_total(g), board, cards, seats
     );
-    broadcast_except(g, seat, "ReconnectedMsg;%s", p->nick);
+    broadcast_except(g, seat, MSG_RECONNECTED ";%s", p->nick);
 
     // back on turn: a new YourTurnMsg to everyone with the full turn timer
     if (g->phase == PHASE_BETTING && g->turn == seat)
@@ -319,7 +320,7 @@ static void broadcast_action(const struct room *r, int seat, const char *action)
     LOG_INFO(
         "room %d: '%s' %s %d (stack %d, pot %d)", r->id, s->nick, action, s->bet, s->stack, pot
     );
-    broadcast(g, "PlayerActionMsg;%s;%s;%d;%d;%d", s->nick, action, s->bet, s->stack, pot);
+    broadcast(g, MSG_PLAYER_ACTION ";%s;%s;%d;%d;%d", s->nick, action, s->bet, s->stack, pot);
 }
 
 // ===== PUBLIC PLAYER ACTION MANAGMENT =====
@@ -433,7 +434,7 @@ static void give_turn(struct room *r, int seat) {
     g->deadline_ms = s->player->conn != NULL ? time_now_ms() + (int64_t)g_turn_timeout_s * 1000 : 0;
     set_player_state(s, ST_HAND_DECISION);
     broadcast(
-        g, "YourTurnMsg;%s;%d;%d;%d",
+        g, MSG_YOUR_TURN ";%s;%d;%d;%d",
         s->nick, g->high_bet - s->bet, g->high_bet + g->last_raise, g_turn_timeout_s
     );
 }
@@ -450,9 +451,9 @@ static void end_game(struct room *r) {
 
     if (winner >= 0) {
         LOG_INFO("room %d: game ended, winner '%s'", r->id, g->seats[winner].nick);
-        broadcast(g, "GameEndMsg;%s", g->seats[winner].nick);
+        broadcast(g, MSG_GAME_END ";%s", g->seats[winner].nick);
     }
-    broadcast(g, "GameEndedMsg");
+    broadcast(g, MSG_GAME_ENDED);
 
     *g = (game_t){ .turn = -1 };
     lobby_end_game(r);
@@ -480,12 +481,12 @@ static void end_pause(struct room *r) {
         if (s->player != NULL) {
             s->player->state = ST_GAME_LOST;
             if (s->player->conn != NULL)  // a DISCONNECTED one learns it from StateMsg (OUT)
-                session_send(s->player->conn, "BustedMsg");
+                session_send(s->player->conn, MSG_BUSTED);
         }
     }
 
     g->dealer = seat_next_pred(g, g->dealer, seat_is_not_out);
-    start_hand(r, "NewHandMsg");
+    start_hand(r, MSG_NEW_HAND);
 }
 
 /* Ends the hand: pays the pots, HandEndMsg, then the pause before the next hand. */
@@ -550,7 +551,7 @@ static void end_hand(struct room *r, int showdown) {
     }
 
     LOG_INFO("room %d: hand ended, won: %s", r->id, wins);
-    broadcast(g, "HandEndMsg;%d;%s;%s", showdown, wins, shown);
+    broadcast(g, MSG_HAND_END ";%d;%s;%s", showdown, wins, shown);
 
     g->phase = PHASE_PAUSE;
     g->turn = -1;
@@ -584,7 +585,7 @@ static void end_round(struct room *r) {
     char board[CARDS_LIST_LEN];
     cards_to_list(g->board, g->board_count, ",", board);
     LOG_INFO("room %d: board %s", r->id, board);
-    broadcast(g, "BoardMsg;%s", board);
+    broadcast(g, MSG_BOARD ";%s", board);
 
     // after the flop the first seat after the dealer acts first
     start_round(r, g->dealer);
@@ -717,7 +718,7 @@ void game_start(struct room *r) {
     r->status = ROOM_GAME;
 
     LOG_INFO("room %d: game started with %d players", r->id, g->seat_count);
-    start_hand(r, "GameStartMsg");
+    start_hand(r, MSG_GAME_START);
 }
 
 void game_init(const config_t *cfg) {

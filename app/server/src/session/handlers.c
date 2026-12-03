@@ -29,7 +29,7 @@ int session_handle_nickname(conn_t *c, char **args) {
 
     p->state = ST_LOBBY_WAITING;
     LOG_INFO("conn #%d: logged in as '%s'", c->id, p->nick);
-    session_send(c, "NicknameOkMsg");
+    session_send(c, MSG_NICKNAME_OK);
     return 0;
 }
 
@@ -53,7 +53,7 @@ int session_handle_correct_quit(conn_t *c, char **args) {
     lobby_leave_room(c->player);
     if (r != NULL)
         lobby_broadcast_room_info(r);
-    session_send(c, "AckMsg");
+    session_send(c, MSG_ACK);
     // the player is removed when the connection closes (session_on_close)
     net_set_preclosing_flag(c, "correct quit");
     return 0;
