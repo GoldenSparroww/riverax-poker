@@ -113,7 +113,7 @@ Každý požadavek dostane odpověď. `PongMsg` je sám odpovědí na `PingMsg` 
 | `ReconnectedMsg`   | nick                                      | protihráč se vrátil                                                                                     |
 | `PlayerRemovedMsg` | nick                                      | protihráč dlouhodobě nedostupný nebo odešel, vyřazen ze hry                                             |
 | `BustedMsg`        | –                                         | hráč přišel o všechny žetony, hra pokračuje bez něj; posílá se jen jemu (viz sekce 8)                   |
-| `StateMsg`         | roomId;sb;bb;dealer;naTahu;pot;board;cards;hráči | snapshot po `ReconnectMsg`; `naTahu` a `board` mohou být prázdné; `cards` prázdné u vyřazeného; `hráči` = `nick:stack:bet:stav,...` |
+| `StateMsg`         | roomId;sb;bb;dealer;naTahu;pot;board;cards;hráči | snapshot po `ReconnectMsg`; `naTahu` a `board` mohou být prázdné; v pauze mezi rukama jsou `pot` i sázky 0; `cards` prázdné u vyřazeného; `hráči` = `nick:stack:bet:stav,...` |
 | `PingMsg`          | –                                         | kontrola spojení                                                                                        |
 
 ### Význam číselných argumentů
@@ -141,7 +141,7 @@ Datový atribut hráče, ne stav automatu. Server ho drží u každého hráče 
 
 Na začátku nové ruky se `FOLDED` a `ALLIN` vrací na `ACTIVE` (mají-li hráči žetony).
 
-Vztah k pod-stavu klienta po `StateMsg`: `OUT` → `GAME_LOST`, `FOLDED` → `HAND_FOLDED`, `ACTIVE` a `ALLIN` → `HAND_WAITING`.
+Vztah k pod-stavu klienta po `StateMsg` (podle `stav` vlastního nicku a `pot`): `OUT` → `GAME_LOST`; jinak `pot = 0` (pauza mezi rukama) → `HAND_FINISH`; `FOLDED` → `HAND_FOLDED`; `ACTIVE` a `ALLIN` → `HAND_WAITING`.
 
 Server hodnoty používá pro herní logiku: ruka končí, když zbývá nejvýše jeden hráč, který není `FOLDED`. Sázkové kolo končí, když všichni `ACTIVE` vyrovnali sázku. `ALLIN` hráč se na tah neptá. Zbývá-li jediný `ACTIVE` a ostatní jsou `ALLIN`, server jen rozdá zbytek boardu. Poty se dělí mezi `ACTIVE` a `ALLIN`.
 
@@ -256,7 +256,7 @@ S: PKR;ErrorMsg;2;message not allowed in this state
 7. **Konec ruky.** `HandEndMsg` se posílá vždy, i když ruka skončila tím, že všichni ostatní složili, odešli nebo byli vyřazeni (`showdown=0`). `GameEndMsg` tedy vždy následuje po `HandEndMsg`. Po `HandEndMsg` následuje po pauze buď `NewHandMsg`, nebo `GameEndMsg`.
 8. **All-in a vyřazení.** Hráč s all-in zůstává v `HAND_WAITING` do konce ruky. Hráč, který po `HandEndMsg` nemá žetony, dostane `BustedMsg`, přejde do `GAME_LOST` a další ruky sleduje jako divák (`NewHandMsg` bez karet). `BustedMsg` se posílá jen tehdy, když hra pokračuje, tedy když zbývají alespoň dva hráči se žetony. Ukončí-li vyřazení hru, přijde `GameEndMsg` jako obvykle.
 9. **Divák ve `GAME_LOST`.** Vyřazený hráč dál dostává zprávy z místnosti (`PlayerActionMsg`, `BoardMsg`, `HandEndMsg`, `GameEndMsg` ...), které stav nemění. Do lobby se vrací zprávou `GameEndedMsg` na konci hry, nebo dřív přes `ForcedQuitMsg`.
-10. **Reconnect.** Hráč, který se vrací, je na straně serveru nové spojení ve stavu `CONNECTED`. Po `StateMsg` se klient ocitne v pod-stavu podle `StateMsg`: `OUT` → `GAME_LOST`, `FOLDED` → `HAND_FOLDED`, ostatní → `HAND_WAITING`, a je-li na tahu, přijde `YourTurnMsg`. Vlastnosti místnosti, které si klient po svém pádu nepamatuje, nese `StateMsg` (`roomId`, `sb`, `bb`).
+10. **Reconnect.** Hráč, který se vrací, je na straně serveru nové spojení ve stavu `CONNECTED`. Po `StateMsg` se klient ocitne v pod-stavu podle `stav` svého nicku a `pot`: `OUT` → `GAME_LOST`; jinak `pot = 0` → `HAND_FINISH` (reconnect v pauze mezi rukama, další přijde `NewHandMsg`, `BustedMsg` nebo `GameEndMsg`); `FOLDED` → `HAND_FOLDED`; ostatní → `HAND_WAITING`. Je-li na tahu, přijde `YourTurnMsg`. Během ruky je `pot` vždy větší než 0 (blindy). Vlastnosti místnosti, které si klient po svém pádu nepamatuje, nese `StateMsg` (`roomId`, `sb`, `bb`).
 11. **Vlastní stav `DISCONNECTED`.** Hráč v něm nemá žádné TCP spojení. Klient obnovuje spojení sám, uživatel nezasahuje.
 12. **Výpadek mimo hru** nemá obnovu: relace končí a klient se přihlašuje znovu.
 13. **Časovače** (`Ping`, ticho, tah, reconnect; viz sekce 1) jsou řízeny serverem. Klient je neodesílá.

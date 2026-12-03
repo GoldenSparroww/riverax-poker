@@ -79,7 +79,7 @@ IN_GAME --> DISCONNECTED : 'ConnectionLost (ostatním DisconnectMsg)'
 DISCONNECTED --> CONNECTED : 'Nové TCP spojení [klient se připojuje sám]'
 CONNECTED --> IN_GAME[H] : 'ReconnectMsg(nick) [C => S] / StateMsg [S => C] (ostatním ReconnectedMsg)'
 CONNECTED --> CONNECTED : 'ErrorMsg (není co obnovit) [S => C]'
-DISCONNECTED --> [*] : 'ReconnectTimeout 60 s (ostatním PlayerRemovedMsg)'
+DISCONNECTED --> [*] : 'ReconnectTimeout 60 s (ostatním PlayerRemovedMsg) nebo konec hry'
 
 note right of IN_GAME
   Ve všech pod-stavech IN_GAME (stav nemění):

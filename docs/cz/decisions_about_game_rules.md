@@ -28,6 +28,7 @@ Co se děje podle situace:
 | čas na tah vyprší dřív, než server výpadek zjistí (spojení umlklo bez zavření) | proběhne běžný auto-`CHECK`/`FOLD`, výpadek se oznámí poté |
 | hráč se vrátí do `DEFAULT_RECONNECT_TIMEOUT` | `StateMsg`, ostatním `ReconnectedMsg`, hraje dál |
 | `DEFAULT_RECONNECT_TIMEOUT` vyprší | hráč je složen (jeho sázky zůstávají v potu, zbylé žetony zanikají), ostatní dostanou `PlayerRemovedMsg`, hra pokračuje; zbude-li jeden hráč, hra končí |
+| hra skončí, zatímco je hráč odpojený | relace odpojeného hráče končí (mimo hru se na návrat nečeká), nick se uvolní; `ReconnectMsg` pak dostane `ErrorMsg` 6 a klient se přihlásí znovu |
 
 Odpojení tak může nejvýše zastavit hru na zbytek `DEFAULT_RECONNECT_TIMEOUT` a jen v okamžiku, kdy je řada na něm. Nikdy se nečeká `DEFAULT_TURN_TIMEOUT` + `DEFAULT_RECONNECT_TIMEOUT`. Po vypršení `DEFAULT_RECONNECT_TIMEOUT` se odpojený hráč nestává divákem (`GAME_LOST`): je odebrán a jeho relace končí (viz `protocol.md`, sekce 7). Přijde-li o žetony během odpojení, je vyřazen jako ostatní (`OUT`, `BustedMsg` nemá komu přijít). Vrátí-li se včas, `StateMsg` ho ukáže jako `OUT` a dál je divák.
 
@@ -78,6 +79,6 @@ Odpojení tak může nejvýše zastavit hru na zbytek `DEFAULT_RECONNECT_TIMEOUT
 | Pauza mezi handami     | `DEFAULT_HAND_PAUSE` po `HandEndMsg`, aby klient stihl zobrazit výsledek                                                                           |
 | Konec ruky při složení | zbývá-li jediný nesložený hráč, bere pot bez showdownu (`showdown = 0`)                                                           |
 | Konec hry              | zbývá-li jediný hráč se žetony, nebo jediný hráč ve hře (po výpadcích a odchodech)                                                |
-| Server plný            | celkový limit hráčů se počítá od přijetí spojení (včetně nepřihlášených); nad limit `ErrorMsg` 5 a zavření                        |
+| Server plný            | celkový limit hráčů se počítá od přijetí spojení (včetně nepřihlášených); nad limit `ErrorMsg` 5 a zavření. Odpojení hráči se do limitu nepočítají, při plném serveru může být reconnect odmítnut a klient to zkouší znovu |
 | Konfigurace serveru    | IP, port, počet místností, limit hráčů; pro testy také časovače (tah, ping, reconnect) jako volitelné parametry                   |
 | Logování               | připojení, odpojení, vstup do místnosti, start a konec hry, tahy, chyby a nevalidní data                                          |
