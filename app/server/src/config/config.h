@@ -40,6 +40,10 @@ typedef struct {
 
 static const room_cfg_t DEFAULT_ROOMS[] = {
     {1000, 2, 5, 10},
+    {1000, 4, 5, 10},
+    {2000, 6, 10, 20},
+    {5000, 4, 25, 50},
+    {10000, 9, 50, 100},
 };
 
 // General server config struct
