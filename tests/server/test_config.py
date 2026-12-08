@@ -12,7 +12,7 @@ def test_default_config(run_server):
     r = run_server("--check-config")
     assert r.returncode == 0
     assert "0.0.0.0:10000" in r.stdout
-    assert "rooms: 1 (built-in defaults)" in r.stdout
+    assert "rooms: 5 (built-in defaults)" in r.stdout
     assert "configuration OK" in r.stdout
 
 

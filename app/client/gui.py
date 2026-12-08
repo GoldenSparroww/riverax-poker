@@ -1,7 +1,7 @@
 import logging
 import time
 import tkinter as tk
-from tkinter import ttk
+from tkinter import font, ttk
 from typing import List, Optional
 
 import protocol
@@ -11,19 +11,47 @@ from session import IN_GAME_STATES, Session, State, find_login_input_error
 log = logging.getLogger("gui")
 
 SESSION_POLL_MS = 50
-SUIT_SYMBOLS = {"S": "♠", "H": "♥", "D": "♦", "C": "♣"}
 RED_SUITS = "HD"
 TABLE_COLOR = "#1f6b45"
 ERROR_COLOR = "#b3261e"
 NOTICE_COLOR = "#1d4e89"
 BOARD_CARD_COUNT = 5
 MY_CARD_COUNT = 2
+CARD_WIDTH = 72
+CARD_HEIGHT = 56
 
 
-def format_card(card: str) -> str:
-    """"TH" -> "10♥"."""
-    rank = "10" if card[0] == "T" else card[0]
-    return rank + SUIT_SYMBOLS[card[1]]
+def draw_suit(canvas: tk.Canvas, suit: str, x: int, y: int, color: str) -> None:
+    """
+    Draws a 24x24 suit with the center at x, y. Shapes are used instead of the Unicode symbols,
+    because Tk without Xft (e.g. in Python from uv) may have no font with them.
+    """
+    def draw_polygon(*points: int) -> None:
+        moved = [value + (y if i % 2 else x) for i, value in enumerate(points)]
+        canvas.create_polygon(*moved, fill=color, outline=color)
+
+    def draw_circle(center_x: int, center_y: int, radius: int) -> None:
+        canvas.create_oval(
+            x + center_x - radius, y + center_y - radius,
+            x + center_x + radius, y + center_y + radius, fill=color, outline=color,
+        )
+
+    if suit == "D":
+        draw_polygon(0, -12, 9, 0, 0, 12, -9, 0)
+    elif suit == "H":
+        draw_circle(-5, -5, 6)
+        draw_circle(5, -5, 6)
+        draw_polygon(-10, -2, 0, -5, 10, -2, 0, 12)
+    elif suit == "S":
+        draw_circle(-5, 3, 6)
+        draw_circle(5, 3, 6)
+        draw_polygon(-10, 0, 0, -12, 10, 0, 0, 5)
+        draw_polygon(0, 3, 4, 12, -4, 12)
+    else:
+        draw_circle(0, -6, 5)
+        draw_circle(-6, 3, 5)
+        draw_circle(6, 3, 5)
+        draw_polygon(0, -5, 5, 12, -5, 12)
 
 
 def set_button_enabled(button: ttk.Button, is_enabled: bool) -> None:
@@ -35,19 +63,30 @@ class CardRow(tk.Frame):
 
     def __init__(self, parent: tk.Misc, card_count: int) -> None:
         super().__init__(parent, bg=TABLE_COLOR)
-        self.card_labels = []
+        # Tk without Xft cannot scale every font, Liberation Sans is the safer choice there
+        has_liberation = "liberation sans" in (name.lower() for name in font.families(self))
+        family = "Liberation Sans" if has_liberation else "Helvetica"
+        self.rank_font = (family, -26, "bold")  # negative = size in pixels
+        self.card_places = []
         for _ in range(card_count):
-            label = tk.Label(self, width=4, font=("TkDefaultFont", 22, "bold"), pady=8)
-            label.pack(side="left", padx=3)
-            self.card_labels.append(label)
+            place = tk.Canvas(self, width=CARD_WIDTH, height=CARD_HEIGHT, highlightthickness=0)
+            place.pack(side="left", padx=3)
+            self.card_places.append(place)
 
     def show_cards(self, cards: List[str]) -> None:
-        for i, label in enumerate(self.card_labels):
+        for i, place in enumerate(self.card_places):
+            place.delete("all")
             if i < len(cards):
-                color = "#c62828" if cards[i][1] in RED_SUITS else "black"
-                label.config(text=format_card(cards[i]), fg=color, bg="white")
+                rank, suit = cards[i]
+                color = "#c62828" if suit in RED_SUITS else "black"
+                place.config(bg="white")
+                place.create_text(
+                    CARD_WIDTH // 2 - 15, CARD_HEIGHT // 2, text="10" if rank == "T" else rank,
+                    font=self.rank_font, fill=color,
+                )
+                draw_suit(place, suit, CARD_WIDTH // 2 + 17, CARD_HEIGHT // 2, color)
             else:
-                label.config(text="", bg="#2c7f55")
+                place.config(bg="#2c7f55")
 
 
 class ConnectScreen(ttk.Frame):
@@ -356,9 +395,9 @@ class GameScreen(ttk.Frame):
             if player.nick == game.my_nick:
                 nick_text += " - you"
             self.player_table.insert("", "end", tags=(tag,), values=(
-                "▶" if is_on_turn else "", nick_text, player.stack, player.bet,
+                ">" if is_on_turn else "", nick_text, player.stack, player.bet,
                 self.describe_player_state(player),
-                " ".join(format_card(card) for card in player.shown_cards),
+                " ".join(player.shown_cards),
             ))
 
     @staticmethod
