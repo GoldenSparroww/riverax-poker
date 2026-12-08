@@ -35,14 +35,23 @@ SRCS = $(wildcard $(SRC_DIR)/*.c $(SRC_DIR)/*/*.c $(SRC_DIR)/*/*/*.c $(SRC_DIR)/
 OBJS = $(patsubst $(SRC_DIR)/%.c,$(OBJ_DIR)/%.o,$(SRCS))
 DEPS = $(OBJS:.o=.d)
 
-.PHONY: build build-server test test-valgrind clear
+CLIENT_SRCS = $(wildcard $(CLIENT_DIR)/*.py)
+CLIENT_DIST_DIR = $(DIST_DIR)/client
+CLIENT_DIST = $(patsubst $(CLIENT_DIR)/%.py,$(CLIENT_DIST_DIR)/%.py,$(CLIENT_SRCS))
 
-build: build-server
+.PHONY: build build-server build-client test test-valgrind clear
+
+build: build-server build-client
 	$(call MKDIR,$(DIST_DIR))
 	$(call COPY,$(EXE),$(DIST_DIR)/)
-	$(call COPY,$(CLIENT_DIR)/main.py,$(DIST_DIR)/)
 
 build-server: $(EXE)
+
+build-client: $(CLIENT_DIST)
+
+$(CLIENT_DIST_DIR)/%.py: $(CLIENT_DIR)/%.py
+	$(call MKDIR,$(CLIENT_DIST_DIR))
+	$(call COPY,$<,$@)
 
 $(EXE): $(OBJS) | $(BIN_DIR)
 	$(CC) $(OBJS) -o $@

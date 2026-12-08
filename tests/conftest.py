@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 
 # `make test-valgrind`: every server runs under valgrind, memory errors and leaks fail the test
 VALGRIND = os.environ.get("VALGRIND") == "1"
