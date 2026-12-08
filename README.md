@@ -1,11 +1,29 @@
-commands
+## Linux
 
+Jak pustit server? (bez argumentů, vše default)
+
+```bash
+cd server_src
 make
-server run
+./riverax_server
+```
 
-linux client run
-make client build
-client run
+Jak pustit klienta? (bez argumentů, vše default)
 
-make client-bulid
-win client run
+```bash
+linux
+cd client_src
+make
+./.venv/bin/python ./main.py
+```
+
+## Windows
+
+Jak pustit klienta? (bez argumentů, vše default)
+
+```bash
+win
+cd client_src
+make
+./.venv/Scripts/python.exe ./main.py
+```
