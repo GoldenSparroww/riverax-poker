@@ -7,7 +7,7 @@ VERSION_CHECK="import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)"
 
 cd "$(dirname "$0")"
 
-# Add uv to PATH (important for ZCU AFS)
+# Add uv to PATH
 export PATH="$HOME/.local/bin:$PATH"
 
 # Check uv
