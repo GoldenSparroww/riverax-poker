@@ -5,7 +5,7 @@ PYTHON_VERSION="3.10"
 VENV_DIR=".venv"
 VERSION_CHECK="import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)"
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")"
 
 # Add uv to PATH (important for ZCU AFS)
 export PATH="$HOME/.local/bin:$PATH"
@@ -35,19 +35,4 @@ if [ ! -x "$VENV_DIR/bin/python" ]; then
    uv venv "$VENV_DIR" --python "$PYTHON_VERSION"
 fi
 
-# Install pip (required by existing setup scripts)
-if ! "$VENV_DIR/bin/python" -m pip --version >/dev/null 2>&1; then
-   echo "Installing pip..."
-   uv pip install --python "$VENV_DIR/bin/python" pip
-fi
-
-# Install dependencies
-echo "Installing dependencies..."
-
-uv pip install --python "$VENV_DIR/bin/python" \
-   -r tests/requirements.txt
-
-uv pip install --python "$VENV_DIR/bin/python" \
-   -r app/client/requirements.txt
-
-echo "Development environment ready."
+echo "Client is ready, run: $VENV_DIR/bin/python main.py"

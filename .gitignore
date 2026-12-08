@@ -294,3 +294,6 @@ build/
 dist/
 *.spec
 notes/
+
+# Server binary
+server_src/riverax_server

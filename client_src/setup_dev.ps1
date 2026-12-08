@@ -5,7 +5,7 @@ $VenvDir = '.venv'
 $VenvPy = "$VenvDir\Scripts\python.exe"
 $VersionCheck = 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'
 
-Set-Location (Join-Path $PSScriptRoot '..')
+Set-Location $PSScriptRoot
 
 # Run a program quietly and return whether it succeeded
 function Test-Run([string]$exe, [string[]]$arguments) {
@@ -53,9 +53,4 @@ if (-not (Test-Path $VenvDir)) {
     Invoke-Uv @('venv', $VenvDir, '--python', $PythonVersion)
 }
 
-# Install dependencies
-Write-Host 'Installing dependencies...'
-Invoke-Uv @('pip', 'install', '--python', $VenvPy, '-r', 'tests/requirements.txt')
-Invoke-Uv @('pip', 'install', '--python', $VenvPy, '-r', 'app/client/requirements.txt')
-
-Write-Host 'Development environment ready.'
+Write-Host "Client is ready, run: $VenvPy main.py"
