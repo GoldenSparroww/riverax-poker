@@ -10,6 +10,7 @@
 \usepackage{caption}
 \usepackage{nameref}
 \usepackage{amsmath}
+\usepackage{amssymb}
 \usepackage{graphicx}
 \usepackage[hidelinks]{hyperref}
 \usepackage{titlesec}
@@ -23,14 +24,26 @@ bottom=30mm,
 \usepackage{array}
 \usepackage{listings}
 \usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{pdflscape}
+\usepackage{afterpage}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, babel}
+
+% V neproporcionálním písmu se "--" ani "<<" nesmí slít do jednoho znaku
+\DisableLigatures{encoding=*, family=tt*}
 
 % Kapitoly bez velkého záhlaví "Kapitola N"
 \titleformat{\chapter}{\normalfont\huge\bfseries}{\thechapter}{1em}{}
 \titlespacing*{\chapter}{0pt}{0pt}{20pt}
 
-% Kód (jen ASCII, listings s pdflatexem neumí UTF-8)
+% Kód (české znaky a šipky musí být vyjmenované v literate, listings s pdflatexem neumí UTF-8)
 \lstset{
-	basicstyle=\ttfamily\small,
+	basicstyle=\ttfamily\footnotesize,
 	columns=fullflexible,
 	keepspaces=true,
 	frame=single,
@@ -40,8 +53,26 @@ bottom=30mm,
 	xrightmargin=2mm,
 	showstringspaces=false,
 	breaklines=true,
+	literate=
+		{á}{{\'{a}}}1 {é}{{\'{e}}}1 {í}{{\'{\i}}}1 {ó}{{\'{o}}}1 {ú}{{\'{u}}}1 {ů}{{\r{u}}}1 {ý}{{\'{y}}}1 {č}{{\v{c}}}1 {ď}{{\v{d}}}1 {ě}{{\v{e}}}1
+		{ň}{{\v{n}}}1 {ř}{{\v{r}}}1 {š}{{\v{s}}}1 {ť}{{\v{t}}}1 {ž}{{\v{z}}}1 {Á}{{\'{A}}}1 {É}{{\'{E}}}1 {Í}{{\'{I}}}1 {Ó}{{\'{O}}}1 {Ú}{{\'{U}}}1
+		{Ů}{{\r{U}}}1 {Ý}{{\'{Y}}}1 {Č}{{\v{C}}}1 {Ď}{{\v{D}}}1 {Ě}{{\v{E}}}1 {Ň}{{\v{N}}}1 {Ř}{{\v{R}}}1 {Š}{{\v{S}}}1 {Ť}{{\v{T}}}1 {Ž}{{\v{Z}}}1
+		{→}{{$\rightarrow$}}2 {←}{{$\leftarrow$}}2 {≥}{{$\geq$}}1 {–}{{--}}1,
 }
-\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}} % podtržítka se uvnitř neescapují
+
+% Tabulky
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.2}
+\newenvironment{tabulka}{\par\nopagebreak\medskip\noindent\footnotesize\ignorespaces}{\unskip\par\medskip}
+
+% Řádek tabulky zpráv: název, směr, argumenty, význam, příklad
+\newcommand{\zprava}[5]{%
+	\code{#1} & #2 & #3 & #4 \\*
+	& \multicolumn{3}{l@{}}{\scriptsize\color{gray!60!black}\code{#5}} \\ \midrule}
+
+\setlist{itemsep=3pt, parsep=0pt, topsep=4pt}
 
 \begin{document}
 	\sloppy % dlouhe nazvy v \code{} jinak pretekaji okraj
@@ -75,7 +106,1659 @@ bottom=30mm,
 	\newpage
 	
 	\chapter{Úvod}
-	
-	Lorem ipsum
-	
+
+	Riverax Poker je síťová karetní hra pro více hráčů. Skládá se ze serveru a grafického klienta, kteří spolu komunikují vlastním textovým protokolem nad TCP.
+
+	\section{Zadání}
+
+	Zadáním je síťová hra pro více hráčů s architekturou server--klient (1:N). Podstatné požadavky:
+
+	\begin{itemize}
+		\item server v C/C++, klient ve vyšším programovacím jazyce s grafickým rozhraním,
+		\item textový protokol bez šifrování, na každý požadavek přijde reakce, v klidu se kromě pingu nic neposílá,
+		\item žádné knihovny pro síťovou komunikaci a serializaci, pouze BSD sockety a standardní knihovna,
+		\item lobby s místnostmi, souběžný běh více her, návrat hráčů do lobby po skončení hry,
+		\item zotavení po výpadku: krátkodobý řeší klient automaticky, při dlouhodobém je hráč ze hry odebrán,
+		\item odolnost obou aplikací proti nevalidním datům.
+	\end{itemize}
+
+	\section{Řešení}
+
+	\begin{itemize}
+		\item \textbf{Server:} jazyk C (C11 a POSIX), pouze Linux. Jedno vlákno, všechna spojení obsluhuje smyčka nad \code{poll()}.
+		\item \textbf{Klient:} Python 3.10 nebo novější, pouze standardní knihovna, grafické rozhraní v \code{tkinter}. Běží na Linuxu i Windows.
+	\end{itemize}
+
+	\section{Popis hry}
+
+	Implementovaná varianta je No-Limit Texas Hold'em pro 2 až 9 hráčů. Všichni začínají se stejným počtem žetonů, který určuje místnost. Blindy se během hry nezvyšují.
+
+	Hra se skládá z jednotlivých rozdání (dále \emph{hand}). Hráč dostane dvě vlastní karty a postupně se vykládá pět společných (\emph{board}): flop (3 karty), turn (1) a river (1). Před flopem a po každém vyložení proběhne sázkové kolo, ve kterém může hráč složit (\code{FOLD}), vyčkat (\code{CHECK}), dorovnat (\code{CALL}) nebo zvýšit (\code{RAISE}). Výše zvýšení je omezená jen stackem hráče. Vsazení celého stacku se označuje all-in.
+
+	Hand vyhrává hráč, který zbude jako jediný nesložený, nebo hráč s nejlepší pětikaretní kombinací ze sedmi dostupných karet (\emph{showdown}). Hráč bez žetonů je vyřazen a hru sleduje jako divák. Hra končí, když zbývá jediný hráč se žetony.
+
+	\chapter{Přehled adresáře}
+
+	\begin{lstlisting}
+dokumentace.pdf
+README.md               stručný návod ke spuštění
+server_src/
+    Makefile
+    rooms.conf          ukázková konfigurace místností
+    src/
+        main.c          start, signály, inicializace modulů
+        arg/            argumenty příkazové řádky
+        config/         konstanty, výchozí hodnoty, soubor s místnostmi
+        net/            sockety, smyčka s poll(), formát řádku zprávy
+        session/        stavový automat, rozdělování zpráv, hráči
+        lobby/          místnosti
+        game/           průběh hry, sázení, poty
+        engine/         karty, balíček, hodnocení kombinací
+        log/            záznam do konzole a souboru
+        helper/         čas, převod čísel
+        debug/          testovací režimy enginu
+client_src/
+    Makefile
+    setup_dev.sh        příprava prostředí na Linuxu (volá Makefile)
+    setup_dev.ps1       příprava prostředí na Windows (volá Makefile)
+    main.py             argumenty, log, spuštění okna
+    gui.py              okno a obrazovky
+    session.py          stav klienta, požadavky, obnova spojení
+    game_model.py       data stolu
+    connection.py       TCP spojení a síťové vlákno
+    protocol.py         skládání, kontrola a převod zpráv
+\end{lstlisting}
+
+	\section{Překlad a spuštění serveru}
+
+	Požadavky: Linux, GNU Make a překladač gcc s podporou C11 (vyvíjeno s gcc 13.3). Jiné knihovny než standardní C a POSIX server nepoužívá.
+
+	\begin{lstlisting}
+cd server_src
+make
+./riverax_server
+\end{lstlisting}
+
+	Všechny parametry jsou nepovinné:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{42mm}LP{20mm}@{}}
+			\toprule
+			Parametr & Význam & Výchozí \\
+			\midrule
+			\code{--ip4 ADDR} & IPv4 adresa, na které server naslouchá & \code{0.0.0.0} \\
+			\code{--port N} & TCP port & 10000 \\
+			\code{--max-players N} & celkový limit připojených hráčů, nejvýše 1024 & 72 \\
+			\code{--rooms-file FILE} & soubor s místnostmi (sekce \ref{sec:mistnosti}) & vestavěné \\
+			\code{--log-file FILE} & zapisovat log také do souboru & jen konzole \\
+			\code{--ping-interval S}, \code{--silence-timeout S}, \code{--turn-timeout S}, \code{--reconnect-timeout S}, \code{--hand-pause S} & časovače v sekundách (sekce \ref{sec:casy}) & 5, 15, 30, 60, 3 \\
+			\code{--seed N} & opakovatelné míchání karet & náhodný \\
+			\code{--check-config} & zkontrolovat konfiguraci a skončit & \\
+			\code{--help} & vypsat nápovědu včetně testovacích režimů & \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Server se ukončuje signálem \code{SIGINT} (Ctrl+C) nebo \code{SIGTERM}.
+
+	\section{Příprava a spuštění klienta}
+
+	Klient se nepřekládá. \code{make} pouze připraví virtuální prostředí \code{.venv} s Pythonem 3.10. Používá k tomu nástroj \code{uv}, který v případě potřeby stáhne do domovského adresáře, první příprava proto může vyžadovat připojení k internetu. Práva správce potřeba nejsou.
+
+	\begin{lstlisting}
+cd client_src
+make
+./.venv/bin/python main.py              # Linux
+./.venv/Scripts/python.exe main.py      # Windows
+\end{lstlisting}
+
+	Na Windows je potřeba GNU Make a PowerShell. Nepovinné parametry \code{--host}, \code{--port} a \code{--nick} předvyplní přihlašovací obrazovku, \code{--log-file} určuje soubor s logem (výchozí je \code{client_<pid>.log}).
+
+	\chapter{Architektura}
+
+	Server je jediná autorita. Drží stav všech hráčů, místností a her, kontroluje každý požadavek a klientům oznamuje výsledek. Klienti spolu nekomunikují přímo.
+
+	\begin{figure}[H]
+		\centering
+		\begin{tikzpicture}[
+			font=\footnotesize, box/.style={draw, rounded corners=2pt, align=center, minimum height=10mm, inner sep=5pt},
+			>={Stealth[length=2mm]}
+		]
+			\node[box] (a) {klient A\\(Python, \texttt{tkinter})};
+			\node[box, below=5mm of a] (b) {klient B};
+			\node[box, below=5mm of b] (c) {klient N};
+			\node[box, right=38mm of b, minimum height=34mm, text width=52mm] (s) {\textbf{server} (C, jedno vlákno)\\[2mm] smyčka \texttt{poll()}\\[1mm] přihlášení hráči\\[1mm] místnosti a hry};
+			\draw[<->] (a.east) -- node[above, sloped] {TCP} (s.west |- a.east);
+			\draw[<->] (b.east) -- node[above] {TCP} (s.west);
+			\draw[<->] (c.east) -- node[above, sloped] {TCP} (s.west |- c.east);
+		\end{tikzpicture}
+		\caption{Server a klienti}
+	\end{figure}
+
+	\begin{itemize}
+		\item \textbf{Klient žádá, server rozhoduje.} Klient svůj stav nemění při odeslání požadavku, ale až po potvrzení od serveru.
+		\item \textbf{Změny oznamuje server sám.} Tahy ostatních, nové karty nebo výpadky přicházejí jako oznámení, klient se na ně neptá.
+		\item \textbf{Každý klient vidí jen své údaje.} Cizí karty server pošle až při showdownu.
+		\item \textbf{Hráče identifikuje přezdívka.} Po výpadku se podle ní nové TCP spojení přiřadí k rozehrané hře.
+		\item \textbf{Místnosti jsou nezávislé.} Každá má vlastní hru a časovače. Žádná obsluha neblokuje, proto se místnosti neovlivňují, i když běží v jednom vlákně.
+	\end{itemize}
+
+	\chapter{Protokol}
+
+	Textový protokol nad TCP. Jedna zpráva je jeden řádek. Obrázek \ref{fig:sekvence} ukazuje běžný průběh od přihlášení po konec handu.
+
+	\begin{figure}[H]
+		\centering
+		\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=1.8mm]}, y={(0mm,-5.6mm)}]
+			\def\R{92mm}
+			\node[draw, rounded corners=2pt, inner sep=4pt] at (0,-0.9) {klient};
+			\node[draw, rounded corners=2pt, inner sep=4pt] at (\R,-0.9) {server};
+			\draw[gray] (0,-0.3) -- (0,19);
+			\draw[gray] (\R,-0.3) -- (\R,19);
+			\foreach \y/\t in {
+				0.6/{NicknameMsg;honza}, 2.6/{RoomsMsg}, 4.6/{JoinMsg;1}, 7.6/{ReadyMsg}, 14.6/{ActionMsg;CALL}}
+				\draw[->] (0,\y) -- node[above=-0.5mm] {\texttt{\t}} (\R,\y);
+			\foreach \y/\t in {
+				1.6/{NicknameOkMsg}, 3.6/{RoomListMsg;...}, 5.6/{AckMsg}, 6.6/{RoomInfoMsg;1;...},
+				8.6/{AckMsg}, 9.6/{RoomInfoMsg;1;...}, 10.6/{GameStartMsg;...},
+				11.6/{PlayerActionMsg;...;SB;...}, 12.6/{PlayerActionMsg;...;BB;...}, 13.6/{YourTurnMsg;honza;...},
+				15.6/{AckMsg}, 16.6/{PlayerActionMsg;honza;CALL;...}, 18.4/{HandEndMsg;...}}
+				\draw[->] (\R,\y) -- node[above=-0.5mm] {\texttt{\t}} (0,\y);
+			\node[gray!60!black] at (46mm,17.2) {další tahy a společné karty};
+			\foreach \a/\b/\t in {0.2/1.9/přihlášení, 2.2/9.9/lobby, 10.2/18.8/hra}
+				\draw[gray] (\R+4mm,\a) -- node[right, black] {\t} (\R+4mm,\b);
+		\end{tikzpicture}
+		\caption{Běžný průběh komunikace z pohledu jednoho hráče}
+		\label{fig:sekvence}
+	\end{figure}
+
+	\section{Formát zprávy}
+
+	\begin{lstlisting}
+PKR;NazevZpravy;arg1;arg2;...\n
+
+PKR;YourTurnMsg;honza;10;40;30\n
+ |       |        |    |  |  |
+ |       |        +----+--+--+-- argumenty oddělené ;
+ |       +---------------------- název zprávy
+ +------------------------------ pevný prefix
+\end{lstlisting}
+
+	\begin{itemize}
+		\item Zpráva končí prvním \verb|\n|. Znak \verb|\r| před ním příjemce odstraní. Jedno \code{recv()} může vrátit část řádku i více řádků, příjemce proto řádky skládá z proudu bajtů.
+		\item Argumenty odděluje \code{;}, položky seznamu \code{,} a části položky \code{:}.
+		\item Kódování je ASCII, povolené jsou tisknutelné znaky \code{0x20}--\code{0x7E}. V názvech se rozlišuje velikost písmen.
+		\item Délka řádku včetně \verb|\n| je nejvýše 512 znaků od klienta a 4096 znaků od serveru.
+		\item Počet argumentů je pevný, jedinou výjimkou je \code{ActionMsg}. Prázdný argument je povolený jen tam, kde je to výslovně uvedeno.
+		\item Oddělovače se v datech nevyskytují, escapování proto není potřeba. Klient neposílá volný text a texty chyb vytváří server.
+	\end{itemize}
+
+	\section{Datové typy}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{18mm}L@{}}
+			\toprule
+			Typ & Definice \\
+			\midrule
+			\code{nick} & 3--16 znaků \code{[A-Za-z0-9_]}, rozlišuje velikost písmen, identifikuje hráče \\
+			\code{uint} & nezáporné celé číslo v desítkové soustavě, bez znaménka a bez vedoucích nul (kromě \code{0}), nejvýše 9 číslic \\
+			\code{roomId} & \code{uint}, 1 až počet místností serveru \\
+			\code{card} & 2 znaky: hodnota \code{2}--\code{9}, \code{T}, \code{J}, \code{Q}, \code{K}, \code{A} a barva \code{S}, \code{H}, \code{D}, \code{C} (např. \code{AS}, \code{TH}) \\
+			\code{cards} & seznam \code{card} oddělených čárkou (např. \code{AS,KD}) \\
+			\code{bool} & \code{0} / \code{1} \\
+			\code{akce} & \code{FOLD}, \code{CHECK}, \code{CALL}, \code{RAISE}; v \code{PlayerActionMsg} navíc \code{SB}, \code{BB} \\
+			\code{stav} & stav hráče v handu: \code{ACTIVE} (hraje), \code{FOLDED} (složil), \code{ALLIN} (vsadil vše, nejedná, o pot soutěží), \code{DISC} (odpojený, přepisuje předchozí hodnotu), \code{OUT} (vyřazený nebo odešel) \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\section{Přehled zpráv}
+
+	Sloupec \emph{Směr}:
+
+	\begin{itemize}
+		\item \textbf{C} -- klient serveru,
+		\item \textbf{S} -- server jednomu klientovi,
+		\item \textbf{S*} -- server všem v místnosti nebo hře,
+		\item \textbf{S*--} -- server všem ve hře kromě hráče, kterého se zpráva týká.
+	\end{itemize}
+
+	Pod každou zprávou je kompletní příklad (bez koncového \verb|\n|).
+
+	{\footnotesize
+	\begin{longtable}{@{}P{30mm}P{8mm}P{40mm}P{58mm}@{}}
+		\toprule
+		Zpráva & Směr & Argumenty & Význam \\
+		\midrule
+		\endhead
+		\bottomrule
+		\endlastfoot
+		\multicolumn{4}{@{}l}{\textbf{Požadavky klienta}} \\* \midrule
+		\zprava{NicknameMsg}{C}{\code{nick}}{přihlášení; odpověď \code{NicknameOkMsg}}{PKR;NicknameMsg;honza}
+		\zprava{ReconnectMsg}{C}{\code{nick}}{návrat do hry po výpadku; odpověď \code{StateMsg}}{PKR;ReconnectMsg;honza}
+		\zprava{RoomsMsg}{C}{--}{žádost o seznam místností; odpověď \code{RoomListMsg}}{PKR;RoomsMsg}
+		\zprava{JoinMsg}{C}{\code{roomId}}{vstup do místnosti, hráč nesmí být v jiné; odpověď \code{AckMsg}}{PKR;JoinMsg;1}
+		\zprava{LeaveMsg}{C}{--}{odchod z místnosti; odpověď \code{AckMsg}}{PKR;LeaveMsg}
+		\zprava{ReadyMsg}{C}{--}{připraven ke hře, hráč musí být v místnosti; odpověď \code{AckMsg}}{PKR;ReadyMsg}
+		\zprava{ReadyCancelMsg}{C}{--}{zrušení připravenosti; odpověď \code{AckMsg}}{PKR;ReadyCancelMsg}
+		\zprava{ActionMsg}{C}{\code{akce}[;\code{amount}]}{tah; \code{amount} (\code{uint}) je povinný u \code{RAISE}, jinde nesmí být; odpověď \code{AckMsg} nebo \code{ActionErrorMsg}}{PKR;ActionMsg;RAISE;60}
+		\zprava{ForcedQuitMsg}{C}{--}{odchod z běžící hry do lobby; odpověď \code{AckMsg}}{PKR;ForcedQuitMsg}
+		\zprava{CorrectQuitMsg}{C}{--}{odhlášení z lobby, hráč případně opustí místnost; odpověď \code{AckMsg}, potom server zavře spojení}{PKR;CorrectQuitMsg}
+		\zprava{PongMsg}{C}{--}{odpověď na \code{PingMsg}}{PKR;PongMsg}
+		\multicolumn{4}{@{}l}{\textbf{Odpovědi serveru}} \\* \midrule
+		\zprava{AckMsg}{S}{--}{potvrzení požadavku}{PKR;AckMsg}
+		\zprava{ErrorMsg}{S}{\texttt{kód};\code{text}}{odmítnutí požadavku, kódy v sekci \ref{sec:chyby}; text je anglicky a slouží jen k zobrazení}{PKR;ErrorMsg;3;nickname taken}
+		\zprava{ActionErrorMsg}{S}{\code{text}}{tah porušuje pravidla, hráč zůstává na tahu}{PKR;ActionErrorMsg;raise is below the minimum}
+		\zprava{NicknameOkMsg}{S}{--}{přihlášení proběhlo, hráč je v lobby}{PKR;NicknameOkMsg}
+		\zprava{RoomListMsg}{S}{\texttt{id:hráčů:max:stav:}\newline\code{buyin:sb:bb,...}}{seznam místností; stav je \code{WAIT} nebo \code{GAME}, ostatní položky jsou \code{uint}}{PKR;RoomListMsg;1:0:6:WAIT:2000:10:20,2:4:4:GAME:5000:25:50}
+		\zprava{StateMsg}{S}{\code{roomId;sb;bb;dealer;}\newline\code{naTahu;pot;board;}\newline\texttt{cards;hráči}}{úplný stav hry po \code{ReconnectMsg}; \texttt{hráči} = \code{nick:stack:bet:stav,...}; prázdné mohou být \code{naTahu}, \code{board} a u vyřazeného \code{cards}}{PKR;StateMsg;1;10;20;honza;petr;80;;7C,2H;honza:1940:60:ACTIVE,petr:1980:20:ACTIVE}
+		\multicolumn{4}{@{}l}{\textbf{Oznámení serveru}} \\* \midrule
+		\zprava{RoomInfoMsg}{S*}{\code{roomId;nick:ready,...}}{obsazení místnosti po každé změně; \code{ready} je \code{bool}}{PKR;RoomInfoMsg;1;honza:1,petr:0}
+		\zprava{GameStartMsg}{S*}{\code{dealer;nick:stack,...;}\newline\code{cards}}{začátek hry a prvního handu; hráči v pořadí míst, stacky před blindy; \code{cards} jsou vlastní karty příjemce}{PKR;GameStartMsg;honza;honza:2000,petr:2000;AS,KD}
+		\zprava{NewHandMsg}{S*}{\code{dealer;nick:stack,...;}\newline\code{cards}}{další hand; argumenty jako u \code{GameStartMsg}, vyřazení mají stack 0 a \code{cards} prázdné}{PKR;NewHandMsg;petr;honza:2020,petr:1980;QH,QD}
+		\zprava{YourTurnMsg}{S*}{\code{nick;toCall;minRaise;}\newline\code{timeout}}{kdo je na tahu; \code{timeout} v sekundách}{PKR;YourTurnMsg;honza;10;40;30}
+		\zprava{PlayerActionMsg}{S*}{\code{nick;akce;amount;}\newline\code{stack;pot}}{provedený tah nebo blind, včetně tahů po vypršení času}{PKR;PlayerActionMsg;honza;RAISE;60;1940;80}
+		\zprava{BoardMsg}{S*}{\code{cards}}{celý board po skončení sázkového kola (3, 4 nebo 5 karet)}{PKR;BoardMsg;AS,KD,9C}
+		\zprava{HandEndMsg}{S*}{\texttt{showdown;výhry;}\newline\texttt{ukázané}}{konec handu; \code{showdown} je \code{bool}, \texttt{výhry} = \texttt{nick:částka,...}, \texttt{ukázané} = \code{nick:ASKD,...} (bez showdownu prázdné)}{PKR;HandEndMsg;1;honza:80;honza:ASKD,petr:7C2H}
+		\zprava{BustedMsg}{S}{--}{příjemce přišel o všechny žetony, hra pokračuje bez něj}{PKR;BustedMsg}
+		\zprava{GameEndMsg}{S*}{\code{nick}}{konec hry a její vítěz}{PKR;GameEndMsg;honza}
+		\zprava{GameEndedMsg}{S*}{--}{hráči jsou vráceni do lobby, bez místnosti}{PKR;GameEndedMsg}
+		\zprava{DisconnectMsg}{S*--}{\code{nick}}{hráč je krátkodobě nedostupný}{PKR;DisconnectMsg;petr}
+		\zprava{ReconnectedMsg}{S*--}{\code{nick}}{hráč se vrátil}{PKR;ReconnectedMsg;petr}
+		\zprava{PlayerRemovedMsg}{S*--}{\code{nick}}{hráč odešel nebo se nevrátil včas, je odebrán ze hry}{PKR;PlayerRemovedMsg;petr}
+		\code{PingMsg} & S & -- & kontrola spojení, odpověď \code{PongMsg} \\*
+		& \multicolumn{3}{l@{}}{\scriptsize\color{gray!60!black}\code{PKR;PingMsg}} \\
+	\end{longtable}}
+
+	\subsection*{Číselné argumenty}
+
+	\begin{itemize}
+		\item \code{amount} -- celková sázka hráče v aktuálním sázkovém kole po provedení tahu („raise to“), ne přírůstek. U \code{FOLD} a \code{CHECK} v \code{PlayerActionMsg} je to jeho dosavadní sázka v kole.
+		\item \code{toCall} -- kolik žetonů chybí hráči k dorovnání.
+		\item \code{minRaise} -- nejmenší povolený \code{amount} pro \code{RAISE}. Největší je sázka hráče v kole + jeho stack (all-in).
+		\item \code{stack} -- žetony, které hráči zbývají po tahu.
+		\item \code{bet} -- sázka hráče v aktuálním sázkovém kole.
+		\item \code{pot} -- všechny vsazené žetony v handu včetně aktuálního kola.
+		\item \texttt{částka} -- získané žetony včetně vrácené nedorovnané sázky. Hráči s nulou se neuvádějí.
+	\end{itemize}
+
+	\section{Stavový automat}
+
+	Obrázek \ref{fig:automat} ukazuje relaci z pohledu jednoho hráče.
+
+	\afterpage{%
+		\begin{landscape}
+			\thispagestyle{empty}
+			\vspace*{\fill}
+			\begin{center}
+				\makebox[\linewidth][c]{\includegraphics[width=270mm]{state_machine.png}}
+				\captionof{figure}{Stavy a zprávy z pohledu jednoho hráče}
+				\label{fig:automat}
+			\end{center}
+			\vspace*{\fill}
+		\end{landscape}
+	}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{31mm}LP{45mm}@{}}
+			\toprule
+			Stav & Popis & Povolené požadavky \\
+			\midrule
+			\code{CONNECTED} & navázané TCP spojení bez přihlášeného hráče & \code{NicknameMsg}, \code{ReconnectMsg} \\
+			\code{LOBBY_WAITING} & přihlášený hráč, v místnosti i mimo ni & \code{RoomsMsg}, \code{JoinMsg}, \code{LeaveMsg}, \code{ReadyMsg}, \code{CorrectQuitMsg} \\
+			\code{LOBBY_READY} & v místnosti, připraven, čeká na ostatní & \code{ReadyCancelMsg} \\
+			\midrule
+			\multicolumn{3}{@{}l}{\code{IN_GAME} (všechny pod-stavy navíc povolují \code{ForcedQuitMsg})} \\
+			\midrule
+			\code{HAND_WAITING} & hraje, ale není na tahu, nebo je all-in & \\
+			\code{HAND_DECISION} & je na tahu & \code{ActionMsg} \\
+			\code{HAND_FOLDED} & složil, čeká na konec handu & \\
+			\code{HAND_FINISH} & hand skončil, pauza před dalším & \\
+			\code{GAME_LOST} & vyřazený hráč (divák), nebo prohraná hra & \\
+			\code{GAME_WON} & vyhraná hra, čeká na \code{GameEndedMsg} & \\
+			\midrule
+			\code{DISCONNECTED} & hráč ve hře bez TCP spojení, server mu drží místo & -- \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Z diagramu není zřejmé:
+
+	\begin{itemize}
+		\item \textbf{Místnost není stav.} V \code{LOBBY_WAITING} hráč v místnosti je, nebo není. \code{JoinMsg} je platná jen mimo místnost, \code{LeaveMsg} a \code{ReadyMsg} jen v ní.
+		\item \textbf{Průběh handu není stav hráče.} Preflop, flop, turn a river řídí server pro celý stůl.
+		\item \textbf{Začátek handu.} Po \code{GameStartMsg} a \code{NewHandMsg} následují dvě \code{PlayerActionMsg} s blindy a potom \code{YourTurnMsg}.
+		\item \textbf{Vlastní tah.} Hráč dostane \code{AckMsg} i \code{PlayerActionMsg}. Stack a pot klient mění až podle druhé z nich, stejně jako u cizích tahů.
+		\item \textbf{Všichni all-in.} Zbývající \code{BoardMsg} přijdou za sebou bez \code{YourTurnMsg}.
+		\item \textbf{Konec handu a hry.} \code{HandEndMsg} přijde vždy, i bez showdownu. Po pauze následuje \code{NewHandMsg}, nebo \code{GameEndMsg} a \code{GameEndedMsg}. Odejdou-li během pauzy všichni hráči se žetony, vítěz není a divákům přijde jen \code{GameEndedMsg}.
+		\item \textbf{Vyřazení.} \code{BustedMsg} se posílá, jen když hra pokračuje. Divák dostává dál všechny zprávy stolu.
+		\item \textbf{Návrat po výpadku.} Pod-stav po \code{StateMsg} určí klient podle svého \code{stav} a \code{pot}: \code{OUT} $\rightarrow$ \code{GAME_LOST}, jinak \code{pot} = 0 $\rightarrow$ \code{HAND_FINISH}, \code{FOLDED} $\rightarrow$ \code{HAND_FOLDED}, ostatní $\rightarrow$ \code{HAND_WAITING}. Je-li na tahu, přijde ještě \code{YourTurnMsg}.
+		\item \textbf{Pořadí.} Odpovědi přicházejí v pořadí požadavků (TCP). Mezi požadavkem a odpovědí může přijít oznámení.
+	\end{itemize}
+
+	\section{Chyby a nevalidní data}
+	\label{sec:chyby}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{9mm}LP{62mm}@{}}
+			\toprule
+			Kód & Význam & Text \\
+			\midrule
+			1 & neznámý název, špatný počet nebo typ argumentů & \code{invalid message format} \\
+			2 & zpráva není v aktuálním stavu povolená & \code{message not allowed in this state} \\
+			3 & neplatná nebo obsazená přezdívka & \code{invalid nickname}, \code{nickname taken} \\
+			4 & místnost neexistuje, je plná, nebo v ní běží hra & \code{room not found}, \code{room is full}, \code{game already running} \\
+			5 & server je plný, spojení se hned zavře & \code{server is full} \\
+			6 & není co obnovit, hráč není \code{DISCONNECTED} & \code{nothing to reconnect} \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}LP{62mm}@{}}
+			\toprule
+			Situace & Reakce serveru \\
+			\midrule
+			řádek nezačíná \code{PKR;}, je příliš dlouhý, nebo obsahuje nepovolený znak & okamžité odpojení bez odpovědi \\
+			chybný formát, zpráva ve špatném stavu, neplatná hodnota & \code{ErrorMsg} 1, 2, 3, 4 nebo 6, počítá se \\
+			tah proti pravidlům (např. \code{RAISE} pod \code{minRaise}) & \code{ActionErrorMsg}, počítá se, hráč zůstává na tahu \\
+			třetí počítaná chyba za sebou & odešle se odpověď a spojení se zavře \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Počítadlo patří spojení a nuluje ho každá platná zpráva kromě \code{PongMsg}. Klient kontroluje zprávy serveru stejným způsobem: cizí data znamenají odpojení hned, třetí nevalidní zpráva za sebou také.
+
+	\section{Místnosti}
+	\label{sec:mistnosti}
+
+	Místnosti vznikají při startu serveru a za běhu se nemění, mění se jen jejich obsazení a stav. Bez další konfigurace server použije vestavěnou sadu:
+
+	\begin{tabulka}
+		\begin{tabular}{@{}rrrr@{}}
+			\toprule
+			Místnost & Počáteční stack & Max. hráčů & SB / BB \\
+			\midrule
+			1 & 1000 & 2 & 5 / 10 \\
+			2 & 1000 & 4 & 5 / 10 \\
+			3 & 2000 & 6 & 10 / 20 \\
+			4 & 5000 & 4 & 25 / 50 \\
+			5 & 10000 & 9 & 50 / 100 \\
+			\bottomrule
+		\end{tabular}
+	\end{tabulka}
+
+	Vlastní sadu lze předat v souboru parametrem \code{--rooms-file}. Jeden řádek je jedna místnost ve formátu \texttt{buy\_in max\_hráčů sb bb}. Prázdné řádky a řádky začínající \texttt{\#} se přeskakují.
+
+	\begin{lstlisting}
+# buy_in max_players sb bb
+2000 6 10 20
+5000 4 25 50
+\end{lstlisting}
+
+	Omezení: 1--8 místností, 2--9 hráčů, SB 1--500, BB 2--1000, SB $<$ BB a \code{buy_in} je přesně 100 $\times$ BB. S neplatným souborem se server nespustí a vypíše důvod.
+
+	\section{Důležité časy a konstanty}
+	\label{sec:casy}
+
+	Časovače serveru, výchozí hodnoty lze změnit parametry:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{30mm}P{14mm}P{32mm}L@{}}
+			\toprule
+			Časovač & Výchozí & Kde v kódu & Význam \\
+			\midrule
+			ping interval & 5 s & \code{handle_other} & jak často server pošle \code{PingMsg}, aby měl klient na co odpovídat \\
+			silence timeout & 15 s & \code{handle_other} & jak dlouho smí být klient úplně potichu (ani \code{PongMsg}), než server usoudí, že spojení je mrtvé \\
+			reconnect timeout & 60 s & \code{session_on_tick} & jak dlouho server drží místo odpojenému hráči ve hře \\
+			turn timeout & 30 s & \code{give_turn}, \code{game_on_tick} & čas na tah, potom automatický \code{CHECK}, nebo \code{FOLD} \\
+			hand pause & 3 s & \code{end_hand}, \code{game_on_tick} & pauza po \code{HandEndMsg}, aby klient stihl ukázat výsledek \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Silence timeout není definovaný jako trojnásobek pingu, jen tak vycházejí výchozí hodnoty. Server pouze kontroluje, že je větší než ping interval, jinak by klient nestihl odpovědět.
+
+	Ostatní konstanty:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{52mm}P{18mm}L@{}}
+			\toprule
+			Konstanta & Hodnota & Význam \\
+			\midrule
+			\code{NET_MAX_IN_MSG} & 512 B & nejdelší řádek od klienta \\
+			\code{NET_MAX_OUT_MSG} & 4096 B & nejdelší řádek od serveru \\
+			\code{NET_OUT_BUF_SIZE} & 64 KiB & neodeslaný výstup jednoho spojení, po zaplnění se spojení zavře \\
+			\code{MAX_INVALID_MSGS} & 3 & nevalidní zprávy za sebou do odpojení \\
+			\code{MAX_ROOMS} & 8 & nejvyšší počet místností \\
+			\code{DEFAULT_MAX_PLAYERS_TOTAL} & 72 & limit spojení, 8 místností po 9 hráčích \\
+			\midrule
+			\code{CONNECT_TIMEOUT_S} (klient) & 5 s & čekání na navázání spojení \\
+			\code{DEFAULT_SILENCE_TIMEOUT_S} (klient) & 15 s & ticho serveru, po kterém je spojení považováno za ztracené \\
+			\code{RECOVERY_TIMEOUT_S} (klient) & 60 s & jak dlouho klient obnovuje spojení sám \\
+			\code{RECOVERY_ATTEMPT_PAUSE_S} (klient) & 2 s & pauza mezi pokusy \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\section{Spojení a výpadky}
+
+	Výpadek má dvě na sebe navazující fáze:
+
+	\begin{itemize}
+		\item \textbf{Zjištění výpadku} (silence timeout) odpovídá na otázku, zda spojení žije. Platí pro každé spojení, i v lobby. Zavřené nebo resetované TCP spojení se pozná hned.
+		\item \textbf{Čekání na návrat} (reconnect timeout) určuje, jak dlouho má hráč čas se vrátit. Začíná až zjištěním výpadku a platí jen ve hře.
+	\end{itemize}
+
+	Příklad: hráči vypadne uprostřed hry síťový kabel.
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{16mm}L@{}}
+			\toprule
+			Čas & Co se děje \\
+			\midrule
+			0 s & kabel vypadne, server o ničem neví (žádný FIN nepřijde) \\
+			5, 10 s & \code{PingMsg} bez odpovědi \\
+			$\sim$15 s & silence timeout: server spojení zavře, hráč je \code{DISCONNECTED}, ostatní dostanou \code{DisconnectMsg}, začíná reconnect timeout \\
+			15--75 s & místo čeká, klient se může vrátit přes \code{ReconnectMsg} \\
+			$\sim$75 s & reconnect timeout: ostatní dostanou \code{PlayerRemovedMsg}, přezdívka se uvolní \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Když hráč místo toho zavře aplikaci, přijde FIN. Silence timeout se neuplatní, výpadek je zjištěný hned a reconnect timeout běží od 0 do 60 s.
+
+	\begin{itemize}
+		\item \textbf{Mimo hru} ztráta spojení ukončí relaci: hráč opustí místnost a přezdívka se uvolní. Klient se přihlásí znovu přes \code{NicknameMsg}.
+		\item \textbf{Ve hře} klient naváže nové TCP spojení a pošle \code{ReconnectMsg}. Server mu odpoví \code{StateMsg} a ostatním pošle \code{ReconnectedMsg}.
+		\item Pokud server výpadek ještě nezjistil, odpoví \code{ErrorMsg} 6. Klient pokus opakuje, pokaždé novým spojením.
+		\item Aktivitou je pro server každá platná zpráva, nejen \code{PongMsg}.
+		\item Klient po 60 s neúspěšných pokusů skončí na přihlašovací obrazovce s výzvou k ručnímu připojení.
+	\end{itemize}
+
+	\chapter{Rozhodnutí o pravidlech hry}
+
+	Pravidla a chování, která protokol ani diagram neurčují.
+
+	\section*{Místnost a začátek hry}
+	\begin{itemize}
+		\item Hra začne, když jsou v místnosti alespoň 2 hráči a všichni jsou \code{LOBBY_READY}.
+		\item Do místnosti s běžící hrou nelze vstoupit.
+		\item Každý začíná s \code{buy_in} místnosti, blindy nerostou.
+		\item Pořadí míst je pořadí vstupu do místnosti. Prvním dealerem je hráč, který vstoupil první.
+		\item Dealer se posouvá po místech dokola a přeskakuje vyřazené.
+		\item Po skončení hry jsou všichni v \code{LOBBY_WAITING} bez místnosti a místnost je volná.
+	\end{itemize}
+
+	\section*{Rozdávání a pořadí tahů}
+	\begin{itemize}
+		\item Balíček se před každým handem míchá znovu. Rozdává se po jedné kartě, začíná hráč vlevo od dealera. Karty se nespalují.
+		\item Tři a více hráčů: small blind je první hráč vlevo od dealera, big blind další. Před flopem začíná hráč po big blindu, v dalších kolech první hráč po dealerovi.
+		\item Dva hráči (heads-up): dealer je zároveň small blind a před flopem jedná první, po flopu jedná první big blind.
+	\end{itemize}
+
+	\section*{Sázení}
+	\begin{itemize}
+		\item \code{FOLD} je povolený vždy, i když by šel \code{CHECK}.
+		\item \code{CHECK} je povolený jen při \code{toCall} = 0, \code{CALL} jen při \code{toCall} $>$ 0. \code{CALL} s menším stackem než \code{toCall} je all-in.
+		\item \code{minRaise} je nejvyšší sázka v kole + velikost posledního zvýšení (alespoň big blind).
+		\item \code{RAISE} musí být alespoň \code{minRaise} a nejvýše sázka hráče + stack. Menší je platný jen jako all-in, který převyšuje aktuální sázku.
+		\item All-in menší než \code{minRaise} neotevírá znovu sázení hráčům, kteří už jednali. Smějí jen \code{CALL} nebo \code{FOLD}, jejich \code{RAISE} dostane \code{ActionErrorMsg}. \code{YourTurnMsg} tento zákaz nevyjadřuje.
+		\item Nemá-li hráč na celý blind, jde all-in s tím, co má. Ostatní přesto dorovnávají celý big blind.
+		\item Po vypršení času na tah provede server \code{CHECK}, je-li možný, jinak \code{FOLD}. Za nečinnost se hráč ze hry neodebírá.
+	\end{itemize}
+
+	\section*{Konec handu a hry}
+	\begin{itemize}
+		\item Zbývá-li jediný nesložený hráč, bere pot bez showdownu.
+		\item Při různě vysokých all-in sázkách vznikají side poty. Každý pot vyhrává nejlepší kombinace mezi nesloženými hráči, kteří do něj přispěli.
+		\item Při remíze se pot dělí rovnoměrně, nedělitelný zbytek dostane první vítěz po levici dealera.
+		\item Nedorovnaná část nejvyšší sázky se vrací hráči, který ji vsadil.
+		\item Hráč bez žetonů je po pauze vyřazen (\code{BustedMsg}) a stává se divákem. Může odejít přes \code{ForcedQuitMsg}.
+		\item Hra končí, zbývá-li jediný hráč se žetony, ať kvůli vyřazení, odchodům nebo výpadkům.
+	\end{itemize}
+
+	\section*{Odchod a výpadek}
+	\begin{itemize}
+		\item \code{ForcedQuitMsg}: karty hráče jsou složené, vsazené žetony zůstávají v potu a zbylý stack zaniká. Hráč je v lobby bez místnosti.
+		\item Odpojený hráč zůstává ve hře a dostává karty. Není-li na tahu, hra běží dál.
+		\item Přijde-li na odpojeného řada, hra čeká. Časovač tahu neběží, rozhoduje jen reconnect timeout měřený od výpadku.
+		\item Odpojí-li se hráč na tahu, časovač tahu se zastaví. Po návratu dostane znovu plný čas.
+		\item Vyprší-li čas na tah dřív, než server výpadek zjistí, proběhne běžný automatický tah.
+		\item Po vypršení reconnect timeoutu je hráč odebrán stejně jako při \code{ForcedQuitMsg} a jeho relace končí. Divákem se nestává.
+		\item Přijde-li odpojený hráč o všechny žetony, je vyřazen. Vrátí-li se včas, je divákem.
+		\item Skončí-li hra, zatímco je hráč odpojený, jeho relace končí.
+	\end{itemize}
+
+	\section*{Server}
+	\begin{itemize}
+		\item Limit hráčů se počítá od přijetí spojení, včetně nepřihlášených. Nad limit server odpoví \code{ErrorMsg} 5 a spojení zavře.
+		\item Odpojení hráči se do limitu nepočítají. Při plném serveru proto může být návrat dočasně odmítnut a klient ho zkouší znovu.
+		\item \code{NicknameMsg} s přezdívkou odpojeného hráče dostane \code{ErrorMsg} 3, obnova je možná jen přes \code{ReconnectMsg}.
+		\item Loguje se připojení, odpojení, vstup do místnosti, začátek a konec hry, tahy, chyby a nevalidní data.
+	\end{itemize}
+
+	\chapter{Architektonická rozhodnutí}
+
+	\section{Server}
+
+	\subsection{Moduly jako vrstvy}
+
+	Server je rozdělený na vrstvy a každá řeší jednu věc. Vrstva zná jen to, co potřebuje, zbytek je pro ni skrytý za několika funkcemi.
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{20mm}LP{45mm}@{}}
+			\toprule
+			Vrstva & Co ví & Co neví \\
+			\midrule
+			\code{net} & sockety, bajty, řádky, prefix \code{PKR;}, povolené znaky, ping a ticho & co zpráva znamená \\
+			\code{session} & jaké zprávy existují, kolik mají argumentů, ve kterém stavu jsou povolené, počítadlo chyb, kdo je přihlášený a kdo odpojený & sockety, buffery, pravidla pokeru \\
+			\code{lobby} & místnosti, jejich obsazení a připravenost hráčů & sockety, průběh hry \\
+			\code{game} & průběh hry, kdo je na tahu, sázky, poty, časovače hry & sockety, formát řádku \\
+			\code{engine} & karty, balíček, síla kombinace & hráče, sázky, síť \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\begin{figure}[H]
+		\centering
+		\begin{tikzpicture}[
+			font=\footnotesize, box/.style={draw, rounded corners=2pt, align=center, minimum height=8mm, minimum width=34mm},
+			>={Stealth[length=2mm]}, lab/.style={font=\scriptsize\ttfamily, align=left}
+		]
+			\node[box, minimum width=76mm] (net) {\texttt{net}};
+			\node[box, minimum width=76mm, below=17mm of net] (ses) {\texttt{session}};
+			\node[box, below=12mm of ses.south west, anchor=north west] (lob) {\texttt{lobby}};
+			\node[box, below=12mm of ses.south east, anchor=north east] (gam) {\texttt{game}};
+			\node[box, below=7mm of gam] (eng) {\texttt{engine}};
+			\draw[->] ([xshift=-22mm]net.south) -- node[left, lab] {session\_on\_msg\\session\_on\_close\\session\_on\_tick\\session\_next\_deadline\_ms} ([xshift=-22mm]ses.north);
+			\draw[->] ([xshift=22mm]ses.north) -- node[right, lab] {net\_to\_send\_buf\\net\_set\_preclosing\_flag} ([xshift=22mm]net.south);
+			\draw[->] ([xshift=-5mm]lob.north |- ses.south) -- node[left, lab] {handlery} ([xshift=-5mm]lob.north);
+			\draw[->] ([xshift=5mm]gam.north) -- node[right, lab] {session\_send\\session\_reject} ([xshift=5mm]gam.north |- ses.south);
+			\draw[->] ([xshift=-5mm]gam.north |- ses.south) -- node[left, lab] {handlery} ([xshift=-5mm]gam.north);
+			\draw[->] ([xshift=5mm]lob.north) -- ([xshift=5mm]lob.north |- ses.south);
+			\draw[<->] (lob) -- (gam);
+			\draw[->] (gam) -- (eng);
+		\end{tikzpicture}
+		\caption{Vrstvy serveru a funkce, přes které se volají}
+	\end{figure}
+
+	Se síťovou vrstvou je \code{session} spojená jen několika body:
+
+	\begin{itemize}
+		\item \code{session_on_msg(c, msg)} -- přišla celá zpráva,
+		\item \code{session_on_close(c)} -- spojení skončilo,
+		\item \code{session_on_tick(now)} a \code{session_next_deadline_ms()} -- časované události (sekce \ref{sec:udalosti}).
+	\end{itemize}
+
+	V opačném směru \code{session} odesílá jen přes \code{net_to_send_buf} a zavírá jen přes \code{net_set_preclosing_flag}. Na socket nikdy nesahá sama. Moduly \code{lobby} a \code{game} posílají zprávy přes \code{session_send}, o spojení tedy vědí jen to, že existuje. Síťová vrstva o pokeru neví nic a při přidání nové herní události se nemění.
+
+	Každý z modulů \code{session}, \code{lobby} a \code{game} má vlastní \code{handlers.c} s funkcemi, které obsluhují jeho zprávy. Ostatní soubory modulu obsahují logiku nezávislou na tom, jakou zprávou byla vyvolaná.
+
+	Pomocné moduly \code{config}, \code{arg}, \code{log}, \code{helper} a \code{debug} stojí mimo vrstvy.
+
+	\subsection{Síťová smyčka}
+
+	Server běží v jednom vlákně. Všechna spojení obsluhuje jedna smyčka v \code{net_run}, jejíž jeden průchod vypadá takto:
+
+	\begin{enumerate}
+		\item sestaví se pole \code{pfds} pro \code{poll()},
+		\item \code{poll()} čeká na událost nebo na nejbližší časovač,
+		\item u každého spojení s událostí se čte (\code{conn_read}) a odesílá (\code{conn_send}),
+		\item přijmou se nová spojení (\code{accept_all}),
+		\item \code{handle_other} vyřeší ticho, dokončí zavírání a pošle ping,
+		\item \code{session_on_tick} vyřeší vypršené časovače hráčů a her.
+	\end{enumerate}
+
+	Data se nikdy neodesílají přímo z obsluhy zprávy. Zpráva se zapíše do výstupního bufferu spojení a odešle se, až \code{poll()} ohlásí, že je možné zapisovat. Pomalý klient proto nezdrží ostatní. Pokud se mu buffer zaplní, spojení se zavře.
+
+	\subsubsection{Proč jsou spojení v \texttt{g\_conns} i v \texttt{pfds}}
+
+	Nejde o duplikáty, ale o dvě struktury s různým účelem:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{28mm}LL@{}}
+			\toprule
+			& \code{g_conns} & \code{pfds} \\
+			\midrule
+			Co to je & úložiště spojení & vstup a výstup \code{poll()} \\
+			Obsah & všechno o klientovi: socket, adresa, ID, vstupní a výstupní buffer, stav, čas poslední aktivity & jen socket, na co čekat (\code{events}) a co se stalo (\code{revents}) \\
+			Jak dlouho žije záznam & celou dobu spojení & jeden průchod smyčky, pak se sestaví znovu \\
+			Díry & ano, volné sloty po odpojených & ne \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\code{g_conns} se nikdy nepřeuspořádává. Každé spojení má pevný slot po celou dobu života, zavření jen přepne slot na \code{CONN_FREE} a nový klient dostane první volný. \code{poll()} ale potřebuje souvislé pole \code{struct pollfd} pouze s aktivními spojeními. Převod zpět zajišťuje \code{pfd_to_conn}:
+
+	\begin{lstlisting}
+g_conns:      [0] OPEN    [1] FREE   [2] FREE   [3] CLOSING   [4] OPEN
+pfds:         [0] listen  [1] i=0    [2] i=3    [3] i=4
+pfd_to_conn:              1 → 0      2 → 3      3 → 4
+\end{lstlisting}
+
+	\begin{lstlisting}[language=C]
+for (int i = 0; i < g_conn_cap; i++) {
+    const conn_t *const c = &g_conns[i];
+
+    if (c->state == CONN_FREE) continue;
+
+    pfds[nfds].fd = c->fd;
+    pfds[nfds].events = (short)(
+        (c->state == CONN_OPEN ? POLLIN : 0) | (c->out_len > 0 ? POLLOUT : 0)
+    );
+    pfd_to_conn[nfds] = i;
+    nfds++;
+}
+\end{lstlisting}
+
+	Pole se sestavuje v každém průchodu znovu, protože se mezi průchody může změnit cokoliv: přibude klient, jiný se zavře, změní se stav nebo \code{out_len}. Průběžné udržování \code{pfds} by vyžadovalo úpravy na všech těchto místech. Projít výchozích 72 slotů stojí zanedbatelně málo.
+
+	\subsubsection{Kdy se objeví \texttt{POLLIN} a \texttt{POLLOUT}}
+
+	\code{revents} může obsahovat jen to, o co se žádalo v \code{events}, a navíc \code{POLLHUP}, \code{POLLERR} a \code{POLLNVAL}, které jádro hlásí vždy.
+
+	\begin{itemize}
+		\item \code{POLLIN}: v přijímacím bufferu jádra jsou data pro \code{recv()}. Hlásí se i při FIN, kdy \code{recv()} vrátí 0. U naslouchajícího socketu znamená, že čeká nové spojení na \code{accept()}.
+		\item \code{POLLOUT}: v odesílacím bufferu jádra je místo, takže \code{send()} něco přijme. To platí skoro pořád, server o něj proto žádá jen tehdy, když má co poslat. Jinak by se \code{poll()} vracel stále dokola.
+	\end{itemize}
+
+	\subsubsection{Stavy spojení}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{26mm}LP{42mm}P{13mm}P{15mm}@{}}
+			\toprule
+			Stav & Význam & Kdy nastává & Čte se vstup & Posílá se výstup \\
+			\midrule
+			\code{CONN_FREE} & nepoužitý slot, žádný socket & na začátku (\code{calloc} paměť vynuluje a \code{CONN_FREE} je 0) a po \code{net_close} & ne & ne \\
+			\code{CONN_OPEN} & běžné spojení & po \code{accept_all} & ano & ano \\
+			\code{CONN_CLOSING} & spojení se ukončuje: vstup se ignoruje, zbytek výstupu se odešle, potom se socket zavře & \code{net_set_preclosing_flag}: třetí nevalidní zpráva, odhlášení, přeplněný výstupní buffer & ne & ano, dokud je co \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\begin{lstlisting}
+FREE --accept_all--> OPEN --net_set_preclosing_flag--> CLOSING
+  ^                   |                                   |
+  +---- net_close ----+------------ net_close ------------+
+     (FIN, chyba socketu,          (out_len == 0,
+      cizí data, ticho)             chyba socketu, ticho)
+\end{lstlisting}
+
+	\code{CONN_CLOSING} neznamená vždy chybu klienta. Použije se i po \code{CorrectQuitMsg}, aby klient před zavřením dostal \code{AckMsg}. Při přeplnění bufferu se čekající výstup zahodí a spojení se zavře bez odesílání. Zavření po FIN, chybě socketu nebo cizích datech přes \code{CONN_CLOSING} nejde, volá se rovnou \code{net_close}.
+
+	Při odesílání ve smyčce se proto mohou vyskytnout všechny tři stavy:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{26mm}LL@{}}
+			\toprule
+			Stav & Kdy & Co se stane \\
+			\midrule
+			\code{CONN_OPEN} & běžné odpovědi a pingy čekající v bufferu & normálně se odešlou \\
+			\code{CONN_CLOSING} & \code{session} označila spojení k zavření & odešle se zbytek, zavře až \code{handle_other} \\
+			\code{CONN_FREE} & \code{conn_read} spojení rovnou zavřel & přeskočí se, kontrola \code{!= CONN_FREE} chrání před \code{send()} na zavřený socket \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\subsubsection{Zavření spojení krok po kroku}
+
+	Scénář třetí nevalidní zprávy. Spojení se nezavře uvnitř \code{conn_read}, ale až později ve smyčce.
+
+	\begin{enumerate}
+		\item \code{session_reject} zapíše \code{ErrorMsg} do výstupního bufferu a teprve potom nastaví \code{CONN_CLOSING}. Na pořadí záleží, \code{net_to_send_buf} přijímá data jen ve stavu \code{CONN_OPEN}.
+		\item \code{conn_read} skončí. Další řádky v bufferu se už nezpracují a zbytek vstupu se zahodí.
+		\item \code{conn_send} se v tomto průchodu obvykle nezavolá. \code{revents} pochází z doby před čtením, kdy byl výstup prázdný a o \code{POLLOUT} se nežádalo.
+		\item \code{handle_other} spojení nezavře, protože \code{out_len > 0}.
+		\item V dalším průchodu má spojení v \code{events} jen \code{POLLOUT}. \code{poll()} se vrátí okamžitě a \code{conn_send} odešle \code{ErrorMsg}.
+		\item \code{handle_other} najde \code{CONN_CLOSING} a \code{out_len == 0} a zavolá \code{net_close}. Ten zavře socket, uvolní slot a přes \code{session_on_close} oznámí konec spojení.
+	\end{enumerate}
+
+	Pokud ve výstupním bufferu něco čekalo už před \code{poll()}, odešle se vše včetně \code{ErrorMsg} hned a spojení se zavře v témže průchodu.
+
+	Odložené zavření má ještě jeden důvod. \code{net_to_send_buf} se volá i z cyklů, které posílají zprávu všem hráčům místnosti. Okamžité zavření by uprostřed cyklu odebralo hráče z pole, které se právě prochází.
+
+	\subsection{Časované události}
+	\label{sec:udalosti}
+
+	Server musí některé věci dělat i bez dat od klientů: posílat ping, odpojovat tiché klienty, ukončit tah, začít další hand nebo odebrat hráče, který se nevrátil. Žádné další vlákno ani systémový časovač k tomu nepoužívá. \code{poll()} plní dvě úlohy najednou:
+
+	\begin{enumerate}
+		\item čeká na síť: přijdou data, klient se odpojí, dá se zapisovat,
+		\item jeho timeout určuje, kdy se smyčka nejpozději probudí, i když se na síti nic neděje.
+	\end{enumerate}
+
+	Po probuzení nezáleží na tom, co ho způsobilo. Smyčka vždy obslouží síť a potom zkontroluje časovače. Automatický tah nebo nový hand tak proběhne ve stejném vlákně a stejné smyčce jako obsluha zpráv, jen ho nespustila zpráva, ale čas. Zprávy, které při tom vzniknou, se uloží do výstupních bufferů a odešlou se v dalším průchodu.
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{32mm}LL@{}}
+			\toprule
+			Časovač & Kde se hlídá & Co se stane po vypršení \\
+			\midrule
+			ping (\code{ping_interval}) & \code{handle_other}, jeden společný \code{next_ping_ms} & všem spojením se pošle \code{PingMsg} \\
+			ticho (\code{silence_timeout}) & \code{handle_other}, \code{last_activity_ms} každého spojení & spojení se zavře, dál \code{session_on_close} \\
+			tah (\code{turn_timeout}) & \code{game_on_tick}, \code{deadline_ms} v \code{PHASE_BETTING} & automatický \code{CHECK}, pokud jde, jinak \code{FOLD} \\
+			pauza mezi handy (\code{hand_pause}) & \code{game_on_tick}, \code{deadline_ms} v \code{PHASE_PAUSE} & \code{end_pause}: vyřazení, nový hand, nebo konec hry \\
+			návrat hráče (\code{reconnect_timeout}) & \code{session_on_tick}, \code{reconnect_deadline_ms} každého odpojeného hráče & hráč je odebrán ze hry (\code{PlayerRemovedMsg}) a odhlášen \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\begin{lstlisting}
+net.c               session.c                       game.c, player.c
+
+poll_timeout()   →  session_next_deadline_ms()   →  game_next_event_deadline_ms()
+                                                    player_next_deadline_ms()
+                    kdy nejdřív se má něco stát? (0 = nic)
+
+konec průchodu   →  session_on_tick(now)         →  player_find_expired(now)
+                                                    game_on_tick(now)
+                    co už vypršelo, proveď
+\end{lstlisting}
+
+	Hra si jen zapíše do \code{deadline_ms}, kdy chce být obsloužena. \code{poll_timeout} vybere nejbližší ze všech termínů a \code{session_on_tick} se volá v každém průchodu. Když nic nevypršelo, neudělá nic.
+
+	Timeout počítaný podle termínů není pro správnost nutný, \code{poll()} čeká nejvýše \code{POLL_MAX_WAIT_MS} (1 s) a časovače by se zkontrolovaly i tak. Událost by ale mohla přijít až o sekundu později, takto proběhne prakticky hned.
+
+	Časovače vedou přes \code{session}, aby \code{net} nezávisel na \code{game}. Ping má jeden společný časovač pro všechna spojení, protože na jeho přesném okamžiku nezáleží a není potřeba evidovat ho pro každé spojení zvlášť.
+
+	\subsubsection{Pozastavení hry při čekání na hráče}
+
+	Hodnota \code{deadline_ms = 0} znamená, že hra na žádný čas nečeká a \code{game_on_tick} ji přeskočí. Používá se, když je na tahu odpojený hráč:
+
+	\begin{enumerate}
+		\item Hráč na tahu ztratí spojení, nebo řada přijde na odpojeného. \code{deadline_ms} se nastaví na 0 a automatický tah tím nemůže nastat.
+		\item Běží jen \code{reconnect_deadline_ms} hráče, nastavený při zjištění výpadku.
+		\item Vrátí-li se hráč, \code{give_turn} nastaví nový plný čas na tah.
+		\item Nevrátí-li se, \code{game_remove_player} ho odebere a hra pokračuje dalším hráčem, nebo skončí.
+	\end{enumerate}
+
+	Hra tak může stát nejvýše po zbytek reconnect timeoutu. Doba na tah a doba na návrat se nikdy nesčítají. Ostatní místnosti to neovlivní.
+
+	\subsection{Validace zpráv}
+
+	Validace probíhá ve třech vrstvách, od hrubé po jemnou:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{24mm}P{36mm}LP{34mm}@{}}
+			\toprule
+			Vrstva & Kde & Co kontroluje & Při chybě \\
+			\midrule
+			1. formát řádku & \code{msg_check} (\code{net}) & tisknutelné ASCII, prefix \code{PKR;}, délku hlídá \code{conn_read} & okamžité odpojení \\
+			2. dispatcher & \code{session_on_msg} & známý název, počet argumentů, stav (hrubě) & \code{ErrorMsg}, počítá se do 3 \\
+			3. handler & \code{def->handle}, např. \code{lobby_handle_join} & hodnoty argumentů, jemné podmínky stavu, herní pravidla & \code{ErrorMsg} nebo \code{ActionErrorMsg}, počítá se do 3 \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	První vrstva rozhoduje, zda protistrana vůbec mluví tímto protokolem. Kontroluje i neúplný začátek řádku, náhodná data proto odhalí dřív, než přijde \verb|\n|. Druhá a třetí vrstva už pracují se zprávou, na kterou se odpovídá.
+
+	\subsubsection{Dispatcher}
+
+	Všechny zprávy klienta popisuje jedna tabulka \code{g_msg_defs}: název, počet argumentů, povolené stavy a ukazatel na handler. Nahrazuje \code{switch} přes názvy zpráv a přidání zprávy znamená přidat řádek.
+
+	\begin{lstlisting}[language=C]
+{ MSG_NICKNAME,     1, 1, STATE_BIT(ST_CONNECTED),      session_handle_nickname },
+{ MSG_JOIN,         1, 1, STATE_BIT(ST_LOBBY_WAITING),  lobby_handle_join },
+{ MSG_ACTION,       1, 2, STATE_BIT(ST_HAND_DECISION),  game_handle_action },
+{ MSG_FORCED_QUIT,  0, 0, IN_GAME_STATES,               game_handle_forced_quit },
+\end{lstlisting}
+
+	Pořadí kontrol v \code{session_on_msg}:
+
+	\begin{lstlisting}[language=C]
+msg_split + find_msg_def          // známý název?      → ERR_FORMAT
+n - 1 < min_args || > max_args    // počet argumentů?  → ERR_FORMAT
+def->allowed & STATE_BIT(...)     // povolený stav?    → ERR_STATE
+def->handle(c, fields + 1)        // handler, stav už je ověřený
+\end{lstlisting}
+
+	Protokol neurčuje, co má přednost, když má zpráva špatné argumenty a zároveň přišla ve špatném stavu. Zvolené pořadí je název, argumenty, stav. \code{ErrorMsg} 2 tak přijde jen u zprávy, která má správný tvar.
+
+	\subsubsection{Handler}
+
+	Stavy automatu jsou hrubé. \code{LOBBY_WAITING} znamená „přihlášen, nepřipraven“, ať už je hráč v místnosti, nebo mimo ni. Zbytek proto kontroluje handler, například pro \code{PKR;JoinMsg;2}:
+
+	\begin{lstlisting}[language=C]
+if (msg_parse_uint(args[0], &id) != 0)       // je "2" platný uint?    → ERR_FORMAT
+if (p->room != NULL)                         // už v místnosti?        → ERR_STATE
+if (r == NULL)                               // místnost existuje?     → ERR_ROOM
+if (r->status == ROOM_GAME)                  // neběží v ní hra?       → ERR_ROOM
+if (r->player_count >= r->cfg.max_players)   // není plná?             → ERR_ROOM
+\end{lstlisting}
+
+	Pořadí kontrol odpovídá dispatcheru (formát, stav, hodnota), stejná chyba proto dostane vždy stejný kód. Některé handlery nekontrolují nic. \code{lobby_handle_ready_cancel} pouští dispatcher jen v \code{LOBBY_READY} a do toho stavu se lze dostat jen přes \code{ReadyMsg}, který vyžaduje místnost.
+
+	\subsubsection{Po návratu z handleru}
+
+	\begin{lstlisting}[language=C]
+if (def->handle(c, fields + 1) != 0)
+    return;                              // odmítnuto: nic dalšího se neděje
+c->last_activity_ms = time_now_ms();     // platná zpráva = aktivita
+if (def->handle != session_handle_pong)
+    c->invalid_count = 0;                // platná zpráva vynuluje počítadlo chyb
+\end{lstlisting}
+
+	\begin{itemize}
+		\item Odmítnutá zpráva neobnoví \code{last_activity_ms}. Aktivitou je jen platná komunikace.
+		\item \code{PongMsg} počítadlo chyb nenuluje. Jinak by klient mohl posílat „chyba, chyba, pong, chyba, chyba, pong“ a nikdy by nedošel ke třem.
+	\end{itemize}
+
+	\subsection{Automat patří hráči, ne spojení}
+
+	Každý klient má vlastní instanci automatu a server jich drží tolik, kolik je připojených:
+
+	\begin{itemize}
+		\item \textbf{Pravidla automatu} jsou jen jedna a sdílí je všichni: tabulka \code{g_msg_defs} (co je v kterém stavu povolené) a handlery (co přechod udělá).
+		\item \textbf{Aktuální stav} má každý svůj: \code{player->state} říká, kde v diagramu se nachází konkrétní hráč.
+	\end{itemize}
+
+	Spojení a hráč nejsou totéž. Spojení (\code{conn_t}) je jedno TCP připojení, hráč (\code{player_t}) je přihlášená relace s přezdívkou. Mimo hru zanikají společně, ve hře ale hráč výpadek přežije a nové spojení se k němu připojí. Spojení bez hráče má jen první krok diagramu, \code{CONNECTED}.
+
+	\code{DISCONNECTED} není v kódu samostatná hodnota stavu. Je to hráč bez spojení (\code{conn == NULL}) a v \code{state} mu zůstává pod-stav, do kterého se vrátí. Server ho během odpojení dál aktualizuje, návrat proto nevyžaduje žádné obnovování stavu na straně serveru.
+
+	\subsubsection{Dva různé stavy hráče ve hře}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{34mm}P{33mm}P{35mm}L@{}}
+			\toprule
+			Co & Kde v kódu & Hodnoty & K čemu \\
+			\midrule
+			status místa (\code{seat_t.status}) & \code{game.h}, \code{seat_status_t} & \code{SEAT_ACTIVE}, \code{SEAT_FOLDED}, \code{SEAT_ALLIN}, \code{SEAT_OUT} & herní logika: kdo dostane karty, kdo jedná, kdo hraje o pot \\
+			stav automatu (\code{player_t.state}) & \code{session.h}, \code{sess_state_t} & \code{ST_HAND_WAITING}, ..., \code{ST_GAME_LOST} & dispatcher: jaké zprávy smí hráč poslat \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\code{OUT} je status místa: hráč je vyřazený a nedostává karty. \code{GAME_LOST} je stav automatu: hráč je divák a smí poslat jen \code{PongMsg} a \code{ForcedQuitMsg}. Při vyřazení se nastaví obojí zároveň. Průběh handu (kolo, kdo je na tahu) není stav hráče, ale stav hry společný pro celý stůl (\code{game_t}).
+
+	\subsection{Potvrzování bez opakovaného odesílání}
+
+	Aplikace nemá vlastní mechanismus, který by při chybějícím potvrzení poslal zprávu znovu. Pod protokolem je TCP:
+
+	\begin{itemize}
+		\item \textbf{Spojení žije:} TCP zprávu doručí a ztracený paket pošle znovu samo. Opakování na úrovni aplikace by přišlo jako duplicita.
+		\item \textbf{Spojení je mrtvé:} opakování po stejném spojení nepomůže, nedojde ani druhá zpráva.
+	\end{itemize}
+
+	Odpověď tedy chybí jen ze dvou důvodů a oba jsou pokryté:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{42mm}L@{}}
+			\toprule
+			Důvod & Co nastane \\
+			\midrule
+			spojení je mrtvé (kabel, Wi-Fi, spadlý klient) & silence timeout, \code{DISCONNECTED}, klient se připojí znovu přes \code{ReconnectMsg} a \code{StateMsg} mu vrátí celý aktuální stav. Na ztracených zprávách tak nezáleží. Mimo hru se klient přihlásí znovu \\
+			protistrana žije, ale neodpovídá správně (chyba klienta) & server nečeká donekonečna: tah má \code{turn_timeout} (automatický \code{CHECK}, nebo \code{FOLD}) a nevalidní zprávy počítadlo (třetí znamená odpojení) \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Místo dvou mechanismů obnovy je jen jeden. Opakované odesílání by navíc potřebovalo číslování zpráv a ošetření duplicit.
+
+	Stejně je řešená i výzva k tahu. Odpovědí na \code{YourTurnMsg} je \code{ActionMsg}, samostatné potvrzení příjmu protokol nemá. Když tah nepřijde, server ho po \code{turn_timeout} provede sám.
+
+	\subsection{Návrat hráče do hry}
+
+	Protokol nechával otevřené dvě situace. Značka $\checkmark$ označuje zvolenou možnost.
+
+	\textbf{Komu poslat \code{YourTurnMsg} po návratu hráče, který je na tahu.} Časovač tahu byl zastavený a hráč dostává znovu plný čas.
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{34mm}L@{}}
+			\toprule
+			Možnost & Důsledek \\
+			\midrule
+			všem $\checkmark$ & jde přes \code{give_turn} stejně jako každý jiný tah. Ostatní vědí, že časovač znovu běží, a jejich odpočet sedí \\
+			jen vracejícímu se & ostatní by o restartu časovače nevěděli a ukazovali by špatný čas \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Výsledné pořadí zpráv je \code{StateMsg} (jen vracejícímu se), \code{ReconnectedMsg} (ostatním) a \code{YourTurnMsg} (všem).
+
+	\textbf{Co s odpojeným hráčem, který mezitím přijde o všechny žetony.}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{34mm}L@{}}
+			\toprule
+			Možnost & Důsledek \\
+			\midrule
+			zůstane, může se vrátit $\checkmark$ & dostane \code{OUT} jako každý vyřazený, jen mu nepřijde \code{BustedMsg}, protože nemá spojení. Když se vrátí včas, \code{StateMsg} ho ukáže jako \code{OUT}, takže je divák. Když se nevrátí, po reconnect timeoutu je odebrán \\
+			hned ho odebrat & vyřazený a zároveň odpojený hráč by byl rovnou odstraněn a přezdívka by se uvolnila. Na návrat by se nečekalo \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Hra na odpojeného čeká jen tehdy, když je na tahu. O žetony proto může přijít bez jediného vlastního tahu, pokud je all-in:
+
+	\begin{itemize}
+		\item odpojí se až poté, co vsadil všechno, board se rozdá do konce a hráč prohraje,
+		\item odpojí se v pauze s malým stackem a v dalším handu ho do all-inu dostane blind, který se platí automaticky.
+	\end{itemize}
+
+	\section{Klient}
+
+	Klient je rozdělený do modulů podobně jako server. Závislosti vedou jedním směrem, \code{session.py} o okně neví.
+
+	\begin{lstlisting}
+main.py → gui.py → session.py → connection.py → protocol.py
+                   session.py → game_model.py
+\end{lstlisting}
+
+	\subsection{\texttt{protocol.py}}
+
+	Převádí proud bajtů na zprávy a zprávy na bajty:
+
+	\begin{lstlisting}
+recv() → bajty → ServerLineBuffer → řádky → decode_server_message → ServerMessage
+\end{lstlisting}
+
+	\begin{itemize}
+		\item Každé spojení má vlastní \code{ServerLineBuffer}. Po výpadku vzniká nový prázdný, aby se do něj nedostal nedokončený řádek ze starého spojení.
+		\item Jedno \code{recv()} může přinést žádný, jeden i více celých řádků, buffer proto vrací seznam.
+		\item Formát zpráv popisuje tabulka \code{SERVER_MESSAGE_FORMATS}: ke každému názvu patří n-tice funkcí, z nichž každá zkontroluje a převede jeden argument. Délka n-tice je zároveň povinný počet argumentů.
+		\item Kontroluje se tvar, ne význam. Zda hráč sedí u stolu, ověřuje \code{game_model.py}, a zda zpráva smí přijít v aktuálním stavu, \code{session.py}.
+		\item Opačný směr zajišťuje \code{build_client_line}.
+	\end{itemize}
+
+	\begin{lstlisting}[language=Python]
+MSG_YOUR_TURN: (decode_nick, decode_uint, decode_uint, decode_uint),
+\end{lstlisting}
+
+	\subsection{\texttt{connection.py}}
+
+	Stará se o jedno TCP spojení: připojí se, odesílá, přijímá a hlásí, co se stalo. Význam zpráv neřeší, jedinou výjimkou je \code{PingMsg}, na kterou odpovídá sám.
+
+	Volání \code{connect()} a \code{recv()} mohou čekat. Kdyby je volalo hlavní vlákno, okno by po tu dobu nereagovalo. Socket proto používá jen druhé, síťové vlákno. Vlákna si data předávají přes dvě fronty \code{queue.Queue}, které jsou pro použití z více vláken určené:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{30mm}P{42mm}P{28mm}L@{}}
+			\toprule
+			Fronta & Zapisuje & Čte & Obsah \\
+			\midrule
+			\code{lines_to_send} & hlavní vlákno, u \code{PongMsg} síťové & síťové vlákno & hotové řádky k odeslání \\
+			\code{events} & síťové vlákno & hlavní vlákno & události (\code{ConnectionEvent}) \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Druhy událostí ve frontě \code{events}:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{32mm}L@{}}
+			\toprule
+			Událost & Kdy vznikne \\
+			\midrule
+			\code{connected} & připojení se povedlo \\
+			\code{connect_failed} & připojení se nepovedlo \\
+			\code{message} & přišla platná zpráva \\
+			\code{invalid_message} & přišel řádek se špatným názvem nebo argumenty \\
+			\code{foreign_data} & přišla data mimo protokol, klient spojení zavřel \\
+			\code{lost} & navázané spojení skončilo \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Objekt \code{ServerConnection} vzniká až při připojování a při každém pokusu o obnovu znovu. Frontu \code{events} vlastní \code{session.py}, výměnu spojení tedy přežije. Každá událost proto nese odkaz na své spojení a události starého spojení se zahodí.
+
+	\subsection{\texttt{game\_model.py}}
+
+	Drží data stolu, která vidí jeden hráč: kdo hraje, kolik má žetonů, karty, pot a kdo je na tahu. Je to obdoba \code{game_t} na serveru, ale hru neřídí, jen zapisuje, co server oznámil. Dokáže také určit, jaké tahy má hráč povolené. Metody, které data mění, volá \code{session.py}.
+
+	\subsection{\texttt{session.py}}
+
+	Drží stav klienta, posílá požadavky a zpracovává události ze sítě. Celý běží v hlavním vlákně. Zprávy serveru dělí na dva druhy:
+
+	\begin{itemize}
+		\item \textbf{odpovědi na požadavky} (\code{AckMsg}, \code{ErrorMsg}, \code{RoomListMsg}, ...) -- musí patřit k čekajícímu požadavku,
+		\item \textbf{oznámení} (\code{YourTurnMsg}, \code{BoardMsg}, ...) -- přicházejí samy a musí být povolené v aktuálním stavu.
+	\end{itemize}
+
+	Odeslání požadavku zapíše dva záznamy:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{30mm}LL@{}}
+			\toprule
+			& \code{pending_requests} & \code{lines_to_send} \\
+			\midrule
+			Obsah & název a argumenty, \code{("JoinMsg", (1,))} & hotové bajty, \code{PKR;JoinMsg;1} \\
+			Čte & \code{session.py} v hlavním vlákně & síťové vlákno \\
+			Kdy záznam zmizí & až přijde odpověď & hned při odeslání \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Odeslání požadavku stav nemění. Změnu provádí až obsluha odpovědi, která z \code{pending_requests} zjistí, co server potvrdil. Dokud odpověď nepřijde, další požadavek odeslat nelze.
+
+	Modul dále řídí přihlášení a obnovu spojení. Při obnově zkouší po dobu 60 s každé 2 s nové spojení a posílá \code{ReconnectMsg} a \code{NicknameMsg}. Po výpadku ve hře v tomto pořadí, po výpadku v lobby v opačném.
+
+	\subsection{\texttt{gui.py} a grafika}
+
+	\todo[inline]{Doplnit: gui.py a grafika.}
+
+	\chapter{Významné implementační detaily}
+
+	\section{Server}
+
+	\subsection{Stavový automat a bitové masky}
+
+	Maska vyjadřuje, ve kterých stavech automatu je zpráva povolená. Vyhodnocuje se na jediném místě, v \code{session_on_msg}, ještě před zavoláním handleru.
+
+	\subsubsection{Stavy jsou čísla}
+
+	\begin{lstlisting}[language=C]
+typedef enum {
+    ST_CONNECTED,        // 0
+    ST_LOBBY_WAITING,    // 1
+    ST_LOBBY_READY,      // 2
+    ST_HAND_WAITING,     // 3
+    ST_HAND_DECISION,    // 4
+    ST_HAND_FOLDED,      // 5
+    ST_HAND_FINISH,      // 6
+    ST_GAME_LOST,        // 7
+    ST_GAME_WON,         // 8
+    ST_COUNT             // 9 = počet stavů
+} sess_state_t;
+\end{lstlisting}
+
+	\subsubsection{Číslo stavu jako jeden bit}
+
+	\begin{lstlisting}[language=C]
+#define STATE_BIT(s) (1u << (s))
+
+STATE_BIT(ST_CONNECTED)     = 1u << 0 = 0b000000001
+STATE_BIT(ST_LOBBY_WAITING) = 1u << 1 = 0b000000010
+STATE_BIT(ST_LOBBY_READY)   = 1u << 2 = 0b000000100
+\end{lstlisting}
+
+	\subsubsection{Množina povolených stavů}
+
+	Každá zpráva má v \code{g_msg_defs} v poli \code{allowed} bity těch stavů, ve kterých smí přijít. Více stavů se spojí operátorem \code{|}:
+
+	\begin{lstlisting}[language=C]
+STATE_BIT(ST_CONNECTED)                       = 0b000000001   // NicknameMsg
+STATE_BIT(ST_LOBBY_WAITING)                   = 0b000000010   // JoinMsg, ReadyMsg, ...
+IN_GAME_STATES = bity 3 až 8 spojené pomocí | = 0b111111000   // ForcedQuitMsg
+ALL_STATES     = (1u << ST_COUNT) - 1         = 0b111111111   // PongMsg
+\end{lstlisting}
+
+	\code{ALL_STATES} využívá toho, že \code{ST_COUNT} je počet stavů. \code{1u << 9} je jednička na desátém místě a po odečtení jedničky zbude devět jedniček pod ní. Po přidání stavu se maska upraví sama.
+
+	\subsubsection{Test}
+
+	\begin{lstlisting}[language=C]
+if ((def->allowed & STATE_BIT(conn_state(c))) == 0)   // bit stavu není v masce
+    session_reject(c, ERR_STATE, ERR_TXT_STATE);
+\end{lstlisting}
+
+	Výsledek operace \code{&} je nenulový, jen když je bit aktuálního stavu v masce. Pro přehlednost jsou uvedené jen tři nejnižší bity:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{29mm}P{17mm}P{30mm}P{20mm}P{14mm}L@{}}
+			\toprule
+			Zpráva & \code{allowed} & Stav & \code{STATE_BIT} & \code{&} & Výsledek \\
+			\midrule
+			\code{JoinMsg} & \code{0b010} & \code{LOBBY_WAITING} & \code{0b010} & \code{0b010} & povoleno \\
+			\code{JoinMsg} & \code{0b010} & \code{LOBBY_READY} & \code{0b100} & \code{0b000} & \code{ERR_STATE} \\
+			\code{NicknameMsg} & \code{0b001} & \code{LOBBY_WAITING} & \code{0b010} & \code{0b000} & \code{ERR_STATE} \\
+			\code{PongMsg} & \code{0b111} & cokoliv & & $\neq 0$ & povoleno \\
+			\code{ReadyCancelMsg} & \code{0b100} & \code{LOBBY_READY} & \code{0b100} & \code{0b100} & povoleno \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\subsubsection{Zjištění aktuálního stavu}
+
+	\begin{lstlisting}[language=C]
+static sess_state_t conn_state(const conn_t *c) {
+    return c->player != NULL ? c->player->state : ST_CONNECTED;
+}
+\end{lstlisting}
+
+	Maska se vyhodnocuje pro každou zprávu, i pro tu před přihlášením, kdy hráč ještě neexistuje. Přímé \code{c->player->state} by znamenalo dereferenci \code{NULL}:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{64mm}L@{}}
+			\toprule
+			Klient pošle hned po připojení & Co by udělalo \code{c->player->state} \\
+			\midrule
+			\code{PKR;NicknameMsg;alice} & pád serveru, přitom jde o běžnou první zprávu \\
+			\code{PKR;PongMsg} (odpověď na ping před přihlášením) & pád serveru \\
+			\code{PKR;JoinMsg;1} (nepovolená zpráva) & pád serveru místo \code{ERR_STATE} \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Za maskou už existence hráče zaručená je. Stavy \code{LOBBY_*}, \code{HAND_*} a \code{GAME_*} mají jen přihlášení hráči, handlery těchto stavů proto používají \code{c->player} bez kontroly na \code{NULL}.
+
+	\subsection{Struktura handleru}
+
+	\begin{lstlisting}
+1. kontroly          při chybě return session_reject(...)
+2. akce nad daty     lobby_join_room, player_add, ...
+3. změna stavu       p->state = ... (jen když zpráva znamená přechod v automatu)
+4. odpovědi          AckMsg / NicknameOkMsg, potom oznámení ostatním
+5. return 0
+\end{lstlisting}
+
+	\code{session_reject} odešle chybu, zvýší počítadlo a vrátí \code{-1}, handler proto může skončit jediným řádkem \code{return session_reject(...)}.
+
+	Stav se mění před rozesláním oznámení, protože oznámení musí odrážet nový stav. \code{lobby_handle_ready} nastaví \code{ST_LOBBY_READY} a teprve potom zavolá \code{lobby_broadcast_room_info}, ostatní tak v \code{RoomInfoMsg} vidí \code{nick:1}. Při opačném pořadí by dostali starou hodnotu.
+
+	\subsection{Vazby mezi strukturami}
+
+	V kódu jsou dvě oboustranné vazby. Obě strany se vždy nastavují i ruší společně v jedné funkci.
+
+	\textbf{Spojení a hráč (1:1):} \code{conn_t.player} a \code{player_t.conn}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{34mm}P{36mm}L@{}}
+			\toprule
+			Operace & Kde & Co se nastaví \\
+			\midrule
+			přihlášení & \code{player_add} & \code{p->conn = c} a \code{c->player = p} \\
+			výpadek ve hře & \code{player_disconnect} & \code{p->conn->player = NULL} a \code{p->conn = NULL}, hráč zůstává \\
+			návrat & \code{player_reconnect} & \code{p->conn = c} a \code{c->player = p} \\
+			odhlášení & \code{player_remove} & zruší obě strany a uvolní slot hráče \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\textbf{Hráč a místnost (N:1):} \code{player_t.room} a \code{room_t.players[]} s \code{player_count}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{34mm}P{36mm}L@{}}
+			\toprule
+			Operace & Kde & Co se nastaví \\
+			\midrule
+			vstup & \code{lobby_join_room} & \code{r->players[r->player_count++] = p} a \code{p->room = r} \\
+			odchod & \code{lobby_drop_player} & odebrání z \code{r->players} přes \code{memmove} a \code{p->room = NULL} \\
+			konec hry & \code{lobby_end_game} & všem \code{p->room = NULL} a \code{player_count = 0} \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Místa ve hře (\code{seat_t}) ukazují na hráče jen jednosměrně. Po odchodu hráče místo zůstává s \code{player = NULL} a uloženou přezdívkou, protože jeho žetony jsou dál v potu a pořadí míst se nesmí změnit.
+
+	\subsection{Dopředné deklarace a \texttt{typedef}}
+
+	Vzájemné vazby by vedly ke kruhovému vkládání hlaviček. \code{lobby.h} potřebuje \code{player_t} a vkládá \code{player.h}. Kdyby \code{player.h} kvůli ukazateli na místnost vkládal \code{lobby.h}, vznikl by cyklus. Skutečný řetězec je:
+
+	\begin{lstlisting}
+lobby.h → player.h → session.h → net.h
+lobby.h → game.h
+\end{lstlisting}
+
+	Hlavička, která stojí v řetězci níže, proto strukturu jen dopředně deklaruje:
+
+	\begin{lstlisting}[language=C]
+// player.h
+struct room;  // defined by the lobby module
+
+typedef struct player {
+    ...
+    conn_t *conn;
+    struct room *room;
+} player_t;
+\end{lstlisting}
+
+	Dopředná deklarace říká, že taková struktura existuje. Pro ukazatel to stačí, protože jeho velikost na obsahu struktury nezávisí. K položkám má přístup až zdrojový soubor, který vloží úplnou definici.
+
+	Odtud plyne na první pohled nejednotný zápis typů:
+
+	\begin{itemize}
+		\item \code{room_t} a \code{player_t} se používají tam, kde je vložená hlavička s definicí,
+		\item \code{struct room *} a \code{struct player *} se používají tam, kde je typ jen dopředně deklarovaný: \code{net.h}, \code{player.h} a \code{game.h}. Funkce deklarované v \code{game.h} používají stejný zápis i v \code{game.c}.
+	\end{itemize}
+
+	Jde o stejné typy. \code{typedef} je jen další jméno, které před svou definicí není známé, zatímco \code{struct room} lze deklarovat kdekoliv. Struktury, na které se odkazuje dopředně, proto mají kromě \code{typedef} jména i tag (\code{typedef struct room { ... } room_t}).
+
+	Opačným směrem to nejde. \code{room_t} obsahuje \code{game_t} přímo, ne ukazatelem, překladač tedy musí znát jeho velikost a \code{lobby.h} vkládá celý \code{game.h}.
+
+	\subsection{Obsluha signálů}
+
+	Signál projde třemi kroky:
+
+	\begin{enumerate}
+		\item \textbf{Vygenerování.} Někdo signál pošle (Ctrl+C, \code{kill}, jádro).
+		\item \textbf{Čekání.} Jádro si u procesu poznamená, že signál přišel.
+		\item \textbf{Doručení.} Jádro provede nastavenou akci: \code{SIG_DFL} (výchozí, zde ukončení), \code{SIG_IGN} (zahodit), nebo zavolá handler.
+	\end{enumerate}
+
+	Blokovat signál není totéž co ignorovat ho. Ignorovaný signál se zahodí, blokovaný zůstane čekající a doručí se po skončení blokování.
+
+	\begin{lstlisting}[language=C]
+static volatile sig_atomic_t g_stop = 0;
+
+static void on_stop_signal(int sig) {
+    (void)sig;
+    g_stop = 1;
+}
+
+signal(SIGPIPE, SIG_IGN);
+
+struct sigaction sa;
+memset(&sa, 0, sizeof sa);       // vše vynulovat, hlavně sa_flags = 0
+sa.sa_handler = on_stop_signal;  // co volat
+sigemptyset(&sa.sa_mask);        // během handleru neblokovat nic navíc
+sigaction(SIGINT, &sa, NULL);    // platí pro Ctrl+C
+sigaction(SIGTERM, &sa, NULL);   // a pro kill
+\end{lstlisting}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{26mm}LP{45mm}@{}}
+			\toprule
+			Položka & Co určuje & Nastavení \\
+			\midrule
+			\code{sa_handler} & co udělat, když signál přijde & zavolat \code{on_stop_signal} \\
+			\code{sa_mask} & které další signály blokovat, dokud handler běží & žádné \\
+			\code{sa_flags} & jaké zvláštní chování zapnout & žádné \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\subsubsection{Proč handler jen nastaví příznak}
+
+	Handler přeruší program na libovolném místě, například uvnitř \code{malloc()}, který drží vnitřní zámek. Kdyby handler zavolal \code{fprintf}, které může interně volat \code{malloc()}, čekal by na zámek držený přerušeným kódem. Ten ale nepoběží, dokud handler neskončí, a program se zasekne (deadlock).
+
+	POSIX proto vyjmenovává funkce, které se v handleru smějí volat (\emph{async-signal-safe}, \code{man 7 signal-safety}), například \code{write()} nebo \code{_exit()}. \code{printf}, \code{malloc}, \code{free} ani makra \code{LOG_*} mezi nimi nejsou. Handler tedy jen nastaví proměnnou a skutečnou práci (logování, zavření spojení, uvolnění paměti) udělá hlavní smyčka, jakmile si příznaku všimne.
+
+	Typ \code{sig_atomic_t} zaručuje, že zápis hodnoty signál nepřeruší uprostřed, a \code{volatile} nutí překladač číst ji v každém průchodu z paměti. Vlákna tento typ neřeší, pouze vztah hlavního kódu a signálu v rámci jednoho vlákna.
+
+	\subsubsection{Proč \texttt{sa\_flags = 0}}
+
+	Lokální proměnná v C není automaticky vynulovaná. Bez \code{memset} by \code{sa_flags} mohlo obsahovat náhodné příznaky. Nula znamená základní chování podle POSIXu:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{30mm}LL@{}}
+			\toprule
+			Příznak & Kdyby byl zapnutý & Protože je vypnutý \\
+			\midrule
+			\code{SA_RESETHAND} & po prvním signálu se handler zruší a vrátí se \code{SIG_DFL} & handler zůstává nastavený trvale \\
+			\code{SA_RESTART} & přerušené čekající volání (\code{recv}, \code{accept}) jádro samo spustí znovu & přerušené volání vrátí \code{-1} a \code{errno = EINTR}, program se o přerušení dozví \\
+			\code{SA_NODEFER} & během handleru může přijít tentýž signál znovu a handler se spustí podruhé uvnitř prvního & tentýž signál se během handleru automaticky zablokuje a počká \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Smyčka se má o signálu dozvědět hned, proto \code{EINTR} místo restartu. \code{poll()} se na Linuxu nerestartuje nikdy, u ostatních volání by na příznaku záleželo. S \code{EINTR} proto \code{net.c} počítá všude.
+
+	\subsubsection{Proč prázdná maska}
+
+	\code{sa_mask} má smysl tehdy, když dva různé handlery pracují se stejnými daty a nesmějí se navzájem přerušit. Zde je jeden handler pro oba signály a jen zapisuje \code{g_stop = 1}. Kdyby ho druhý signál přerušil, oba zapíšou stejnou hodnotu.
+
+	\code{sigemptyset} je potřeba i po \code{memset}. \code{sigset_t} je neprůhledný typ a standard zaručuje jen práci s ním přes funkce \code{sigemptyset}, \code{sigaddset} a další. Že nulové bajty znamenají prázdnou množinu, na Linuxu platí, ale zaručené to není.
+
+	\subsubsection{\texttt{SIGPIPE} a \texttt{MSG\_NOSIGNAL}}
+
+	Když server zapisuje do socketu, jehož klient spojení už zavřel, jádro pošle procesu \code{SIGPIPE}. Výchozí reakcí je ukončení procesu, jeden odpojený klient by tak ukončil celý server.
+
+	S příznakem \code{MSG_NOSIGNAL} u \code{send()} jádro signál nepošle. \code{send()} vrátí \code{-1} s \code{errno = EPIPE} a kód to zpracuje jako každou jinou chybu: zavře jedno spojení a server běží dál. \code{signal(SIGPIPE, SIG_IGN)} dělá totéž pro celý proces. Použité je obojí, jedno pojistí druhé.
+
+	\subsection{Neblokující sockety}
+
+	Všechny sockety včetně naslouchajícího jsou v režimu \code{O_NONBLOCK}. U naslouchajícího to má dva důvody:
+
+	\begin{itemize}
+		\item \code{accept_all} volá \code{accept()} v cyklu, dokud jsou ve frontě čekající spojení. Poslední volání má vrátit \code{EAGAIN}, blokující socket by na něm zastavil celý server.
+		\item Mezi ohlášením \code{POLLIN} a voláním \code{accept()} uplyne čas, ve kterém může klient spojení zrušit (RST). \code{accept()} na blokujícím socketu by pak mohl čekat na dalšího klienta a všichni připojení by zůstali bez obsluhy. Útočník by tím mohl server cíleně vyřadit.
+	\end{itemize}
+
+	\subsubsection{Dočasné chyby}
+
+	Když \code{recv()}, \code{send()} nebo \code{accept()} vrátí \code{-1}, rozhoduje \code{errno}. Tyto hodnoty neznamenají chybu spojení a funkce se jen vrátí do smyčky:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{30mm}LL@{}}
+			\toprule
+			\code{errno} & Situace & Proč to nevadí \\
+			\midrule
+			\code{EAGAIN} / \code{EWOULDBLOCK} & socket je neblokující a zrovna nejsou data nebo místo v bufferu & počká se, až \code{poll()} ohlásí další událost \\
+			\code{EINTR} & volání přerušil signál dřív, než se něco přeneslo & v příštím průchodu se volání zopakuje, případně smyčka skončí kvůli \code{*stop} \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\code{EAGAIN} a \code{EWOULDBLOCK} mají na Linuxu stejnou hodnotu. POSIX povoluje, aby se lišily, proto se testují obě. Jakákoliv jiná hodnota (\code{ECONNRESET}, \code{EPIPE}, \code{ETIMEDOUT}) znamená rozbité spojení a volá se \code{net_close}.
+
+	\subsection{Překlad: C11, POSIX a závislosti}
+
+	\begin{lstlisting}
+CFLAGS += -Wall -Wextra -std=c11 -pedantic -g -D_POSIX_C_SOURCE=200809L -I$(SRC_DIR) -MMD -MP
+\end{lstlisting}
+
+	C11 je jazyk C a jeho základní knihovna, POSIX je rozhraní unixových systémů se sockety, \code{poll()} a přesně definovanými signály. Přepínač \code{-std=c11} zapne přísný standard a hlavičky pak nabídnou jen jeho část. Zbytek zpřístupní \code{-D_POSIX_C_SOURCE=200809L}. Na příkladu \code{<signal.h>}:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}LL@{}}
+			\toprule
+			Standard C (C11) & POSIX \\
+			\midrule
+			\code{signal()}, \code{raise()}, \code{sig_atomic_t}, \code{SIG_DFL}, \code{SIG_IGN}, \code{SIGINT}, \code{SIGTERM} & \code{sigaction()}, \code{struct sigaction}, \code{sigset_t}, \code{sigemptyset()}, \code{SIGPIPE}, \code{kill()} \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\begin{itemize}
+		\item \code{-I$(SRC_DIR)} umožňuje vkládat hlavičky cestou od kořene zdrojů (\code{"net/msg.h"}) nezávisle na tom, kde soubor leží.
+		\item \code{-MMD} vytvoří ke každému \code{.o} soubor \code{.d} se seznamem vložených hlaviček. Řádek \code{-include $(DEPS)} je načte, změna hlavičky proto přeloží všechny soubory, které ji používají. Pomlčka potlačí chybu při prvním překladu, kdy \code{.d} ještě neexistují.
+		\item \code{-MP} přidá pro hlavičky prázdná pravidla, aby překlad neskončil chybou po smazání nebo přejmenování hlavičky.
+	\end{itemize}
+
+	\subsection{Volba číselných typů}
+
+	Výchozím typem je \code{int}, i tam, kde by se hodnota vešla do menšího nebo bezznaménkového typu.
+
+	\begin{itemize}
+		\item \textbf{Velikost.} \code{int} má na dnešních 64bitových systémech 32 bitů, není tedy velký jako registr. Procesor s ním přesto pracuje stejně rychle. Menší typy se při výpočtu stejně převádějí na \code{int} a úspora několika bajtů ve struktuře nemá význam. \code{uint8_t} používá jen karta (\code{card_t}), které tvoří celá pole.
+		\item \textbf{Znaménko.} Se žetony se odčítá a porovnává (\code{toCall = high_bet - bet}). U \code{unsigned} je $3 - 5$ velké kladné číslo místo $-2$ a chyba v logice tiše projde. \code{unsigned} se proto používá jen pro bitové operace.
+		\item \textbf{Rozsah} hlídá kontrola vstupu, ne typ. Protokolový \code{uint} má nejvýše 9 číslic, vejde se tedy do \code{int}, a ověřuje ho \code{msg_parse_uint}.
+		\item \textbf{Vlastní \code{typedef} pro \code{uint}} by nic nezajistil. V C je to jen jiné jméno stejného typu a překladač záměnu nehlídá. Jméno \code{uint} navíc v glibc už existuje v \code{<sys/types.h>}.
+		\item \textbf{Velikosti a délky bufferů} jsou \code{size_t}, \textbf{časy} v milisekundách \code{int64_t}. Čas je monotónní, změna systémových hodin časovače neovlivní.
+	\end{itemize}
+
+	\subsection{Nulová inicializace}
+
+	Globální a statické proměnné jsou v C na začátku vynulované. Datové struktury jsou navržené tak, aby nula znamenala prázdný stav a nebyla potřeba inicializační funkce:
+
+	\begin{itemize}
+		\item \code{g_players}: prázdná přezdívka \code{""} znamená volný slot. Volný slot se hledá voláním \code{player_find("")}.
+		\item \code{g_conns}: \code{calloc} paměť vynuluje a \code{CONN_FREE} je první hodnota výčtu, tedy 0.
+		\item \code{accept_all} nuluje celý slot přes \code{memset}, nové spojení proto vždy začíná bez hráče a s nulovým počítadlem chyb.
+	\end{itemize}
+
+	\subsection{Zpracování argumentů}
+
+	Funkce \code{arg_get_str_value(argc, argv, &i)} a \code{arg_get_int_value(...)} dostávají index cyklu ukazatelem. Přečtou hodnotu za přepínačem a index posunou, hlavní cyklus proto pokračuje až dalším přepínačem. Kontrola, že hodnota nechybí, je na jednom místě.
+
+	\subsection{Kapacita místnosti}
+
+	Kapacitu určují dvě hodnoty a vždy platí, že limit místnosti je nejvýše globální limit:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{45mm}P{34mm}P{16mm}L@{}}
+			\toprule
+			Co & Kde & Hodnota & Význam \\
+			\midrule
+			\code{MIN_ROOM_PLAYERS} / \code{MAX_ROOM_PLAYERS} & \code{config.h} & 2 / 9 & globální rozsah: jakou kapacitu vůbec smí mít místnost v konfiguraci \\
+			\code{room_cfg_t.max_players} & \code{room_cfg_t} (a kopie v \code{room_t.cfg}) & např. 4 & kapacita konkrétní místnosti \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Pole v \code{room_t} a \code{game_t} mají pevnou velikost \code{MAX_ROOM_PLAYERS}, místnosti ani hry proto nealokují paměť dynamicky.
+
+	\subsection{Karty a míchání}
+
+	Karta je dvojice čísel: \code{rank} 2--14 (T = 10, J = 11, Q = 12, K = 13, A = 14) a \code{suit} 0--3. Převod na protokolový zápis je index do řetězců \code{"??23456789TJQKA"} a \code{"SHDC"}.
+
+	Balíček se naplní všemi 52 kartami v pevném pořadí a zamíchá algoritmem Fisher--Yates:
+
+	\begin{lstlisting}[language=C]
+for (int i = DECK_SIZE - 1; i > 0; i--) {
+    const int j = (int)(rng_next() % (uint64_t)(i + 1));
+    // prohodit cards[i] a cards[j]
+}
+\end{lstlisting}
+
+	V každém kroku se z dosud nezamíchaných karet (pozice 0 až $i$) vybere náhodná a přesune se na pozici $i$, která je tím hotová. Pro první krok je 52 možností, pro druhý 51 a tak dále, celkem $52!$ stejně pravděpodobných pořadí při ideálním generátoru. Míchání proběhne na místě a v lineárním čase. Nepřesnost způsobená operací modulo je nejvýše v řádu $52 / 2^{64}$.
+
+	Náhodná čísla dává 64bitový generátor SplitMix64 s vlastní implementací. Standardní \code{rand()} vrací na různých systémech různé posloupnosti, zatímco zde stejný \code{--seed} vytvoří na jakémkoliv stroji stejný balíček. Generátor je rychlý, má dobré statistické rozložení a periodu $2^{64}$. Bez parametru \code{--seed} se počáteční hodnota odvodí z času a PID a zapíše se do logu, aby bylo možné běh zopakovat.
+
+	\subsection{Hodnocení kombinace}
+
+	Výsledkem hodnocení je jedno celé číslo. Silnější kombinace má větší číslo, shodné číslo znamená remízu.
+
+	\code{hand_score} vybere nejlepší pětici ze sedmi karet. Prochází všechna čísla 0 až $2^7 - 1$ jako bitové masky a hodnotí jen ty s pěti jedničkami, kterých je 21. Každou pětici ohodnotí \code{score_five}:
+
+	\begin{enumerate}
+		\item \textbf{Spočítat hodnoty.} \code{rank_counts[r]} je počet karet s hodnotou \code{r}. Zároveň se zjistí \code{flush}: všechny karty mají stejnou barvu jako první.
+		\item \textbf{Seřadit podle důležitosti.} Nejdřív větší skupiny stejných hodnot, uvnitř stejné velikosti od nejvyšší: \code{K 7 A 7 K} $\rightarrow$ \code{K K 7 7 A}, \code{3 K 3 K 3} $\rightarrow$ \code{3 3 3 K K}. O síle totiž rozhoduje nejdřív hodnota větší skupiny.
+		\item \textbf{Zjistit postupku.} Je-li první skupina jednoprvková, jsou všechny hodnoty různé. Protože jsou seřazené, stačí ověřit, že první minus poslední je 4.
+		\item \textbf{Ošetřit nejnižší postupku} A 2 3 4 5. Po seřazení má tvar \code{A 5 4 3 2}, pozná se podle esa na prvním a pětky na druhém místě. Přepíše se na \code{5 4 3 2 1}, aby eso platilo jako 1 a postupka byla nejslabší.
+		\item \textbf{Zjistit velikosti skupin.} \code{first_sz} je velikost první skupiny, \code{second_sz} velikost skupiny, která začíná hned za ní.
+		\item \textbf{Určit kategorii} a složit výsledné číslo.
+	\end{enumerate}
+
+	\subsubsection{Kategorie}
+
+	Velikosti dvou největších skupin stačí k rozpoznání všech párů a trojic:
+
+	\begin{tabulka}
+		\begin{tabular}{@{}llll@{}}
+			\toprule
+			\code{ranks_ordered} & \code{first_sz} & \code{second_sz} & Kategorie \\
+			\midrule
+			\code{9 9 9 9 2} & 4 & 1 & čtveřice \\
+			\code{3 3 3 K K} & 3 & 2 & full house \\
+			\code{7 7 7 K 2} & 3 & 1 & trojice \\
+			\code{K K 7 7 A} & 2 & 2 & dva páry \\
+			\code{A A 7 4 2} & 2 & 1 & pár \\
+			\code{A Q 7 4 2} & 1 & 1 & nic (high card, nebo postupka/barva) \\
+			\bottomrule
+		\end{tabular}
+	\end{tabulka}
+
+	Podmínky se vyhodnocují od nejsilnější kategorie a platí první splněná:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}rP{46mm}LP{32mm}@{}}
+			\toprule
+			Číslo & Kategorie & Podmínka & Příklad \\
+			\midrule
+			8 & \code{HAND_STRAIGHT_FLUSH} & \code{straight && flush} & \code{9S 8S 7S 6S 5S} \\
+			7 & \code{HAND_FOUR_OF_A_KIND} & \code{first_sz == 4} & \code{9S 9H 9D 9C 2S} \\
+			6 & \code{HAND_FULL_HOUSE} & \code{first_sz == 3 && second_sz == 2} & \code{3S 3H 3D KS KH} \\
+			5 & \code{HAND_FLUSH} & \code{flush} & \code{AS KS QS 9S 5S} \\
+			4 & \code{HAND_STRAIGHT} & \code{straight} & \code{9S 8H 7D 6C 5S} \\
+			3 & \code{HAND_THREE_OF_A_KIND} & \code{first_sz == 3} & \code{7S 7H 7D KS 2H} \\
+			2 & \code{HAND_TWO_PAIR} & \code{first_sz == 2 && second_sz == 2} & \code{KS KH 7D 7C AS} \\
+			1 & \code{HAND_PAIR} & \code{first_sz == 2} & \code{AS AH 7D 4C 2S} \\
+			0 & \code{HAND_HIGH_CARD} & jinak & \code{AS QH 7D 4C 2S} \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Na pořadí záleží na třech místech:
+
+	\begin{itemize}
+		\item \textbf{Straight flush musí být první.} Má \code{flush} i \code{straight}, jinak by se ohodnotil jen jako barva.
+		\item \textbf{Full house před trojicí.} Obojí má \code{first_sz == 3}.
+		\item \textbf{Dva páry před párem.} Obojí má \code{first_sz == 2}.
+	\end{itemize}
+
+	Royal flush je nejvyšší straight flush a samostatnou kategorii nepotřebuje, rozlišení by bylo jen kosmetické.
+
+	\subsubsection{Složení do jednoho čísla}
+
+	\begin{lstlisting}[language=C]
+static int pack(hand_category_t category, const int ranks_ordered[5]) {
+    int score = (int)category;
+
+    for (int i = 0; i < 5; i++)
+        score = (score << RANK_BITS) | ranks_ordered[i];
+    return score;
+}
+\end{lstlisting}
+
+	Každá hodnota karty (1--14) se vejde do 4 bitů, tedy do jedné šestnáctkové číslice. Číslo se skládá jako v desítkové soustavě, kde připsání číslice 7 za 23 je $23 \cdot 10 + 7$. Místo násobení deseti se posouvá o 4 bity a místo sčítání se použije \code{|}, protože spodní 4 bity jsou po posunu nulové.
+
+	Příklad: dva páry \code{K K 7 7 A} (kategorie 2).
+
+	\begin{tabulka}
+		\begin{tabular}{@{}lll@{}}
+			\toprule
+			Krok & Operace & \code{score} hexadecimálně \\
+			\midrule
+			start & \code{score = 2} & \code{0x2} \\
+			i = 0 & \code{<< 4, | 13} (K) & \code{0x2D} \\
+			i = 1 & \code{<< 4, | 13} (K) & \code{0x2DD} \\
+			i = 2 & \code{<< 4, | 7} & \code{0x2DD7} \\
+			i = 3 & \code{<< 4, | 7} & \code{0x2DD77} \\
+			i = 4 & \code{<< 4, | 14} (A) & \code{0x2DD77E} \\
+			\bottomrule
+		\end{tabular}
+	\end{tabulka}
+
+	Při porovnání čísel rozhoduje nejvyšší číslice, při shodě další. Stejně se porovnávají pokerové kombinace:
+
+	\begin{lstlisting}
+0x2DD77E   K K 7 7 A
+0x2DD77C   K K 7 7 Q     shoda až do poslední číslice, E > C, vyhrává eso
+
+0x6333DD   full house 3 3 3 K K   (kategorie 6)
+0x5EDC95   barva A K Q 9 5        (kategorie 5)
+           první číslice 6 > 5, zbytek už nerozhoduje
+\end{lstlisting}
+
+	Barva karet se do čísla nedostane, v pokeru o síle nerozhoduje. Největší možné skóre je royal flush \code{0x8EDCBA}, přibližně 9,4 milionu (24 bitů), do \code{int} se tedy vejde s rezervou. Skóre je vždy nezáporné, záporná hodnota proto může znamenat, že hráč o pot nesoutěží.
+
+	\subsection{Rozdělení potů}
+
+	\code{pot_split} dostane pro každé místo celkový vklad do handu (\code{total}) a skóre (\code{score}, záporné znamená složil nebo odešel). Vrátí výhry (\code{won}). Hlavní a side poty se během sázení nevedou, vzniknou až zde:
+
+	\begin{enumerate}
+		\item Najde se nejmenší nenulový zbývající vklad mezi soutěžícími (\code{min_share}). Není-li žádný, konec.
+		\item Od každého místa se vezme nejvýše \code{min_share}, i od složených. Součet tvoří jeden pot.
+		\item O pot soutěží místa, která nesložila a měla ještě co vložit.
+		\item Pot se vyplatí nejlepšímu skóre a pokračuje se krokem 1 se zbylými vklady.
+	\end{enumerate}
+
+	\subsubsection{Příklad se třemi hráči}
+
+	Místnost má blindy 5/10 a pořadí míst \code{ann}, \code{bob}, \code{cid}. Dealerem je \code{cid}, small blind \code{ann}, big blind \code{bob}. Stacky před handem jsou 101, 1500 a 1399.
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{14mm}LP{40mm}@{}}
+			\toprule
+			Kolo & Tahy & Vklady (\code{ann} / \code{bob} / \code{cid}) \\
+			\midrule
+			preflop & blindy 5 a 10, \code{cid} \code{RAISE 30}, \code{ann} \code{RAISE 101} (all-in), \code{bob} \code{CALL}, \code{cid} \code{CALL} & 101 / 101 / 101 \\
+			flop & \code{bob} \code{RAISE 199}, \code{cid} \code{CALL} & 101 / 300 / 300 \\
+			turn & \code{bob} \code{CHECK}, \code{cid} \code{CHECK} & 101 / 300 / 300 \\
+			river & \code{bob} \code{CHECK}, \code{cid} \code{CHECK}, následuje showdown & 101 / 300 / 300 \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Board je \code{AS KD 9C 5H 2D}:
+
+	\begin{tabulka}
+		\begin{tabular}{@{}llll@{}}
+			\toprule
+			Hráč & Karty & Nejlepší pětice & Skóre \\
+			\midrule
+			\code{ann} & \code{AH QC} & pár es, \code{A A K Q 9} & \code{0x1EEDC9} \\
+			\code{bob} & \code{AD QS} & pár es, \code{A A K Q 9} & \code{0x1EEDC9} \\
+			\code{cid} & \code{KS JC} & pár králů, \code{K K A J 9} & \code{0x1DDEB9} \\
+			\bottomrule
+		\end{tabular}
+	\end{tabulka}
+
+	Průběh \code{pot_split}:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{20mm}P{17mm}P{26mm}P{28mm}L@{}}
+			\toprule
+			Pot & \code{min_share} & Velikost & Soutěží & Výplata \\
+			\midrule
+			hlavní & 101 & $3 \times 101 = 303$ & \code{ann}, \code{bob}, \code{cid} & remíza: \code{ann} 152, \code{bob} 151 \\
+			side pot & 199 & $2 \times 199 = 398$ & \code{bob}, \code{cid} & \code{bob} 398 \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Vklad \code{ann} je jen 101, o side pot proto nesoutěží, i když má stejně silnou kombinaci jako \code{bob}. Server pošle:
+
+	\begin{lstlisting}
+PKR;HandEndMsg;1;ann:152,bob:549;ann:AHQC,bob:ADQS,cid:KSJC
+\end{lstlisting}
+
+	\subsubsection{Nedělitelný zbytek}
+
+	\begin{lstlisting}[language=C]
+const int share = pot / winners;   // kolik dostane každý vítěz
+int odd = pot % winners;           // zbytek po dělení
+...
+won[i] += share + odd;
+odd = 0;
+\end{lstlisting}
+
+	Žetony nelze dělit. V příkladu je $303 / 2 = 151$ a zbývá 1. Vítězové se procházejí od místa vlevo od dealera, první dostane \code{share + odd} a zbytek se vynuluje, další dostanou jen \code{share}. Zde je dealerem \code{cid} a první po jeho levici sedí \code{ann}. Operátor \code{+=} je nutný, protože jedno místo může vyhrát více potů, jako \code{bob} v příkladu.
+
+	\subsubsection{Složení hráči a nedorovnaná sázka}
+
+	Složený hráč do potů přispívá, ale nevyhrává. Jeho vklad může být menší než \code{min_share}, proto se bere minimum z obou hodnot. Například A vložil 50 a složil, B má 300, C 100 (all-in) a D 300. První pot je $50 + 3 \times 100 = 350$ pro B, C a D, druhý $2 \times 200 = 400$ pro B a D. Poslední pot převezme i případný zbytek složených vkladů.
+
+	Vrácení nedorovnané sázky nepotřebuje zvláštní kód. Část vkladu, kterou nikdo nedorovnal, vytvoří pot s jediným soutěžícím a ten ho vyhraje zpět.
+
+	\subsection{Výjimka pro dva hráče}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{34mm}LL@{}}
+			\toprule
+			& Tři a více hráčů & Dva hráči (heads-up) \\
+			\midrule
+			Small blind & první vlevo od dealera & dealer \\
+			Big blind & další po small blindu & druhý hráč \\
+			Před flopem začíná & hráč vlevo od big blindu & dealer (small blind) \\
+			Před flopem jedná poslední & big blind & big blind \\
+			Po flopu začíná & první hráč vlevo od dealera & big blind \\
+			Po flopu jedná poslední & dealer & dealer \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Podle běžného pravidla by při dvou hráčích byl big blindem sám dealer. Jednal by jako poslední před flopem i po něm a měl by výhodu pozice ve všech kolech. Výjimka zachová obvyklý princip: big blind jedná poslední před flopem a dealer po flopu.
+
+	V kódu je výjimkou jen volba small blindu ve \code{start_hand}. Big blind je vždy další aktivní místo, před flopem se začíná za big blindem a po flopu za dealerem. Pro dva hráče z toho správné pořadí vyjde samo.
+
+	\section{Klient}
+
+	\todo[inline]{Doplnit: významné implementační detaily klienta.}
+
+	\chapter{Největší problémy}
+
+	\section{Samotný návrh}
+
+	Nejnáročnější byl návrh protokolu a automatu před začátkem programování. Hra má hodně stavů, zpráv a hlavně okrajových případů, které se navzájem kombinují: výpadek na tahu, výpadek během all-inu, odchod posledního soupeře nebo návrat v pauze mezi handy. Každý z nich musí mít jednoznačné řešení na serveru i na klientovi. Obtížné nebylo vyřešit jednotlivý případ, ale udržet ucelený pohled, ve kterém si protokol, diagram, pravidla a kód neodporují.
+
+	\section{Volba mechanismu pro obsluhu spojení}
+
+	Druhým problémem bylo, čím server „probouzet“ a obsluhovat více klientů najednou:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{26mm}LL@{}}
+			\toprule
+			Možnost & Výhody & Nevýhody \\
+			\midrule
+			vlákna & přímočará obsluha jednoho klienta & sdílené místnosti a hráče je nutné zamykat, riziko souběhu a deadlocku \\
+			\code{select()} & jedno vlákno, rozšířený & pevný limit \code{FD_SETSIZE} na číslo deskriptoru, volání přepisuje předané množiny \\
+			\code{poll()} $\checkmark$ & jedno vlákno, bez zámků, bez pevného limitu, oddělené \code{events} a \code{revents} & prochází se všechna spojení, při desítkách klientů zanedbatelné \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\code{poll()} byl zvolený jako kompromis jednoduchosti, efektivity a robustnosti.
+
+	\section{Konstrukce smyčky kolem \texttt{poll()}}
+
+	Samotné volání \code{poll()} je jednoduché, obtížnější je kód okolo něj:
+
+	\begin{itemize}
+		\item sestavit pole pro \code{poll()} ze slotů s mezerami a najít cestu zpět ke spojení,
+		\item žádat o \code{POLLOUT} jen tehdy, když je co odesílat,
+		\item zavírat spojení až po odeslání poslední odpovědi a nikdy uprostřed procházení hráčů,
+		\item probudit smyčku včas i pro události, které se sítí nesouvisejí (konec tahu, pauza, vypršení návratu), a přitom nezatáhnout herní logiku do síťové vrstvy.
+	\end{itemize}
+
+	Řešení popisují sekce o síťové smyčce a časovaných událostech (\ref{sec:udalosti}).
+
+	\chapter{Závěr}
+
+	Výsledkem je server v C a grafický klient v Pythonu, které umožňují hrát No-Limit Texas Hold'em ve 2 až 9 hráčích v několika nezávislých místnostech. Obě aplikace zvládají více her za sebou bez restartu, krátkodobý i dlouhodobý výpadek a nevalidní data.
+
+	Během vývoje vznikla sada 184 automatických testů včetně integračních, které spouštějí skutečný server a komunikují s ním přes TCP. Pokrývají protokol, lobby, průběh hry, rozdělení potů, výpadky a klientskou část bez grafického rozhraní. Všechny procházejí i se serverem spuštěným pod nástrojem \code{valgrind}. Testy nejsou součástí odevzdaného archivu.
+
 \end{document}
