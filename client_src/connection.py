@@ -47,7 +47,7 @@ class ServerConnection:
         self.events = events
         self.silence_timeout_s = silence_timeout_s
         self.lines_to_send: "queue.Queue[bytes]" = queue.Queue()    # queue for network thread
-        self.stop_requested = threading.Event()                     # queue for main thread (GUI)
+        self.stop_requested = threading.Event()                     # set by the main thread (GUI) to stop the network thread
         self.thread = threading.Thread(target=self.run_network_thread, daemon=True)
 
     def start_connecting(self) -> None:

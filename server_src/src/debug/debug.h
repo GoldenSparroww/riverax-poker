@@ -1,5 +1,5 @@
 /*
- * debug.h - test modes of the engine (pytest), they print the result and the server exits.
+ * debug.h - test modes of the engine, they print the result and the server exits.
  */
 
 #ifndef DEBUG_H

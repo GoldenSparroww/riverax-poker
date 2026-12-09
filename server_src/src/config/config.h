@@ -70,7 +70,7 @@ typedef struct {
 
     int check_only;        // --check-config: validate the configuration and exit
 
-    // test modes of the engine (pytest, debug module), they print the result and exit
+    // test modes of the engine (debug module), they print the result and exit
     const char *debug_eval_hand; // --debug-eval-hand CARDS: evaluates 5-7 cards, NULL = off
     int debug_print_deck;        // --debug-print-deck: prints one shuffled deck
 } config_t;

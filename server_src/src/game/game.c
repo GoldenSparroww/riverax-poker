@@ -616,7 +616,6 @@ static void advance(struct room *r, int from) {
 /*
  * Starts a betting round: everyone who can act has to act once. With fewer than two seats
  * that can act there is nobody to bet against, the last one only has to match a bigger bet.
- * `start_round` could be taken as "starting new betting round".
  */
 static void start_round(struct room *r, int from) {
     game_t *const g = &r->game;

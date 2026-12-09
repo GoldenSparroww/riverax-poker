@@ -20,7 +20,7 @@ RECOVERY_ATTEMPT_PAUSE_S = 2
 
 class State(Enum):
     """States of the protocol automaton, OFFLINE is its start and end."""
-    OFFLINE = "OFFLINE"              # new-pseudo state not in diagram, not even tried to connect (fresh start)
+    OFFLINE = "OFFLINE"              # not connected yet (fresh start), or the session has ended
     CONNECTED = "CONNECTED"          # connecting and logging in (started by the user)
     LOBBY_WAITING = "LOBBY_WAITING"  # room_id is None = in no room
     LOBBY_READY = "LOBBY_READY"

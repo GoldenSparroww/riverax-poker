@@ -4,7 +4,7 @@ import os
 import sys
 
 
-# Default pre-fill; this option will also be available after launch
+# The options only prefill the connect screen, the user can change them there
 def read_command_line() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Riverax Poker client")
     parser.add_argument("--host", default="127.0.0.1", help="prefilled address of the server")
