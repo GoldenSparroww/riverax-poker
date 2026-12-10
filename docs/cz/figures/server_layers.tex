@@ -1,0 +1,31 @@
+% Obrázek do documentation.tex. Překlad: pdflatex server_layers.tex (vznikne server_layers.pdf).
+\documentclass[10pt, border=1pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[czech]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, babel}
+\DisableLigatures{encoding=*, family=tt*}
+
+\begin{document}
+\begin{tikzpicture}[
+	font=\footnotesize, box/.style={draw, rounded corners=2pt, align=center, minimum height=8mm, minimum width=34mm},
+	>={Stealth[length=2mm]}, lab/.style={font=\scriptsize\ttfamily, align=left}
+]
+	\node[box, minimum width=76mm] (net) {\texttt{net}};
+	\node[box, minimum width=76mm, below=17mm of net] (ses) {\texttt{session}};
+	\node[box, below=12mm of ses.south west, anchor=north west] (lob) {\texttt{lobby}};
+	\node[box, below=12mm of ses.south east, anchor=north east] (gam) {\texttt{game}};
+	\node[box, below=7mm of gam] (eng) {\texttt{engine}};
+	\draw[->] ([xshift=-22mm]net.south) -- node[left, lab] {session\_on\_msg\\session\_on\_close\\session\_on\_tick\\session\_next\_deadline\_ms} ([xshift=-22mm]ses.north);
+	\draw[->] ([xshift=22mm]ses.north) -- node[right, lab] {net\_to\_send\_buf\\net\_set\_preclosing\_flag} ([xshift=22mm]net.south);
+	\draw[->] ([xshift=-5mm]lob.north |- ses.south) -- node[left, lab] {handlery} ([xshift=-5mm]lob.north);
+	\draw[->] ([xshift=5mm]gam.north) -- node[right, lab] {session\_send\\session\_reject} ([xshift=5mm]gam.north |- ses.south);
+	\draw[->] ([xshift=-5mm]gam.north |- ses.south) -- node[left, lab] {handlery} ([xshift=-5mm]gam.north);
+	\draw[->] ([xshift=5mm]lob.north) -- ([xshift=5mm]lob.north |- ses.south);
+	\draw[<->] (lob) -- (gam);
+	\draw[->] (gam) -- (eng);
+\end{tikzpicture}
+\end{document}

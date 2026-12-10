@@ -1,0 +1,25 @@
+% Obrázek do documentation.tex. Překlad: pdflatex server_clients.tex (vznikne server_clients.pdf).
+\documentclass[10pt, border=1pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[czech]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, babel}
+\DisableLigatures{encoding=*, family=tt*}
+
+\begin{document}
+\begin{tikzpicture}[
+	font=\footnotesize, box/.style={draw, rounded corners=2pt, align=center, minimum height=10mm, inner sep=5pt},
+	>={Stealth[length=2mm]}
+]
+	\node[box] (a) {klient A\\(Python, \texttt{tkinter})};
+	\node[box, below=5mm of a] (b) {klient B};
+	\node[box, below=5mm of b] (c) {klient N};
+	\node[box, right=38mm of b, minimum height=34mm, text width=52mm] (s) {\textbf{server} (C, jedno vlákno)\\[2mm] smyčka \texttt{poll()}\\[1mm] přihlášení hráči\\[1mm] místnosti a hry};
+	\draw[<->] (a.east) -- node[above, sloped] {TCP} (s.west |- a.east);
+	\draw[<->] (b.east) -- node[above] {TCP} (s.west);
+	\draw[<->] (c.east) -- node[above, sloped] {TCP} (s.west |- c.east);
+\end{tikzpicture}
+\end{document}

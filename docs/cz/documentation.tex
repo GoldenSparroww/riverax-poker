@@ -27,12 +27,8 @@ bottom=30mm,
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{longtable}
-\usepackage{pdflscape}
-\usepackage{afterpage}
 \usepackage{enumitem}
 \usepackage{microtype}
-\usepackage{tikz}
-\usetikzlibrary{positioning, arrows.meta, babel}
 
 % V neproporcionálním písmu se "--" ani "<<" nesmí slít do jednoho znaku
 \DisableLigatures{encoding=*, family=tt*}
@@ -156,7 +152,7 @@ server_src/
         engine/         karty, balíček, hodnocení kombinací
         log/            záznam do konzole a souboru
         helper/         čas, převod čísel
-        debug/          testovací režimy enginu
+        debug/          ladicí režimy enginu
 client_src/
     Makefile
     setup_dev.sh        příprava prostředí na Linuxu (volá Makefile)
@@ -194,7 +190,7 @@ make
 			\code{--ping-interval S}, \code{--silence-timeout S}, \code{--turn-timeout S}, \code{--reconnect-timeout S}, \code{--hand-pause S} & časovače v sekundách (sekce \ref{sec:casy}) & 5, 15, 30, 60, 3 \\
 			\code{--seed N} & opakovatelné míchání karet & náhodný \\
 			\code{--check-config} & zkontrolovat konfiguraci a skončit & \\
-			\code{--help} & vypsat nápovědu včetně testovacích režimů & \\
+			\code{--help} & vypsat nápovědu včetně ladicích režimů & \\
 			\bottomrule
 		\end{tabularx}
 	\end{tabulka}
@@ -220,18 +216,7 @@ make
 
 	\begin{figure}[H]
 		\centering
-		\begin{tikzpicture}[
-			font=\footnotesize, box/.style={draw, rounded corners=2pt, align=center, minimum height=10mm, inner sep=5pt},
-			>={Stealth[length=2mm]}
-		]
-			\node[box] (a) {klient A\\(Python, \texttt{tkinter})};
-			\node[box, below=5mm of a] (b) {klient B};
-			\node[box, below=5mm of b] (c) {klient N};
-			\node[box, right=38mm of b, minimum height=34mm, text width=52mm] (s) {\textbf{server} (C, jedno vlákno)\\[2mm] smyčka \texttt{poll()}\\[1mm] přihlášení hráči\\[1mm] místnosti a hry};
-			\draw[<->] (a.east) -- node[above, sloped] {TCP} (s.west |- a.east);
-			\draw[<->] (b.east) -- node[above] {TCP} (s.west);
-			\draw[<->] (c.east) -- node[above, sloped] {TCP} (s.west |- c.east);
-		\end{tikzpicture}
+		\includegraphics{figures/server_clients.pdf}
 		\caption{Server a klienti}
 	\end{figure}
 
@@ -245,29 +230,11 @@ make
 
 	\chapter{Protokol}
 
-	Textový protokol nad TCP. Jedna zpráva je jeden řádek. Obrázek \ref{fig:sekvence} ukazuje běžný průběh od přihlášení po konec handu.
+	Textový protokol nad TCP. Jedna zpráva je jeden řádek. Obrázek \ref{fig:sekvence} ukazuje běžný průběh od přihlášení po konec handy.
 
 	\begin{figure}[H]
 		\centering
-		\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=1.8mm]}, y={(0mm,-5.6mm)}]
-			\def\R{92mm}
-			\node[draw, rounded corners=2pt, inner sep=4pt] at (0,-0.9) {klient};
-			\node[draw, rounded corners=2pt, inner sep=4pt] at (\R,-0.9) {server};
-			\draw[gray] (0,-0.3) -- (0,19);
-			\draw[gray] (\R,-0.3) -- (\R,19);
-			\foreach \y/\t in {
-				0.6/{NicknameMsg;honza}, 2.6/{RoomsMsg}, 4.6/{JoinMsg;1}, 7.6/{ReadyMsg}, 14.6/{ActionMsg;CALL}}
-				\draw[->] (0,\y) -- node[above=-0.5mm] {\texttt{\t}} (\R,\y);
-			\foreach \y/\t in {
-				1.6/{NicknameOkMsg}, 3.6/{RoomListMsg;...}, 5.6/{AckMsg}, 6.6/{RoomInfoMsg;1;...},
-				8.6/{AckMsg}, 9.6/{RoomInfoMsg;1;...}, 10.6/{GameStartMsg;...},
-				11.6/{PlayerActionMsg;...;SB;...}, 12.6/{PlayerActionMsg;...;BB;...}, 13.6/{YourTurnMsg;honza;...},
-				15.6/{AckMsg}, 16.6/{PlayerActionMsg;honza;CALL;...}, 18.4/{HandEndMsg;...}}
-				\draw[->] (\R,\y) -- node[above=-0.5mm] {\texttt{\t}} (0,\y);
-			\node[gray!60!black] at (46mm,17.2) {další tahy a společné karty};
-			\foreach \a/\b/\t in {0.2/1.9/přihlášení, 2.2/9.9/lobby, 10.2/18.8/hra}
-				\draw[gray] (\R+4mm,\a) -- node[right, black] {\t} (\R+4mm,\b);
-		\end{tikzpicture}
+		\includegraphics{figures/sequence.pdf}
 		\caption{Běžný průběh komunikace z pohledu jednoho hráče}
 		\label{fig:sekvence}
 	\end{figure}
@@ -307,7 +274,7 @@ PKR;YourTurnMsg;honza;10;40;30\n
 			\code{cards} & seznam \code{card} oddělených čárkou (např. \code{AS,KD}) \\
 			\code{bool} & \code{0} / \code{1} \\
 			\code{akce} & \code{FOLD}, \code{CHECK}, \code{CALL}, \code{RAISE}; v \code{PlayerActionMsg} navíc \code{SB}, \code{BB} \\
-			\code{stav} & stav hráče v handu: \code{ACTIVE} (hraje), \code{FOLDED} (složil), \code{ALLIN} (vsadil vše, nejedná, o pot soutěží), \code{DISC} (odpojený, přepisuje předchozí hodnotu), \code{OUT} (vyřazený nebo odešel) \\
+			\code{stav} & status místa hráče u stolu v aktuální handě: \code{ACTIVE} (hraje), \code{FOLDED} (složil), \code{ALLIN} (vsadil vše, nejedná, o pot soutěží), \code{DISC} (odpojený, přepisuje předchozí hodnotu), \code{OUT} (vyřazený nebo odešel) \\
 			\bottomrule
 		\end{tabularx}
 	\end{tabulka}
@@ -354,12 +321,12 @@ PKR;YourTurnMsg;honza;10;40;30\n
 		\zprava{StateMsg}{S}{\code{roomId;sb;bb;dealer;}\newline\code{naTahu;pot;board;}\newline\texttt{cards;hráči}}{úplný stav hry po \code{ReconnectMsg}; \texttt{hráči} = \code{nick:stack:bet:stav,...}; prázdné mohou být \code{naTahu}, \code{board} a u vyřazeného \code{cards}}{PKR;StateMsg;1;10;20;honza;petr;80;;7C,2H;honza:1940:60:ACTIVE,petr:1980:20:ACTIVE}
 		\multicolumn{4}{@{}l}{\textbf{Oznámení serveru}} \\* \midrule
 		\zprava{RoomInfoMsg}{S*}{\code{roomId;nick:ready,...}}{obsazení místnosti po každé změně; \code{ready} je \code{bool}}{PKR;RoomInfoMsg;1;honza:1,petr:0}
-		\zprava{GameStartMsg}{S*}{\code{dealer;nick:stack,...;}\newline\code{cards}}{začátek hry a prvního handu; hráči v pořadí míst, stacky před blindy; \code{cards} jsou vlastní karty příjemce}{PKR;GameStartMsg;honza;honza:2000,petr:2000;AS,KD}
+		\zprava{GameStartMsg}{S*}{\code{dealer;nick:stack,...;}\newline\code{cards}}{začátek hry a první handy; hráči v pořadí míst, stacky před blindy; \code{cards} jsou vlastní karty příjemce}{PKR;GameStartMsg;honza;honza:2000,petr:2000;AS,KD}
 		\zprava{NewHandMsg}{S*}{\code{dealer;nick:stack,...;}\newline\code{cards}}{další hand; argumenty jako u \code{GameStartMsg}, vyřazení mají stack 0 a \code{cards} prázdné}{PKR;NewHandMsg;petr;honza:2020,petr:1980;QH,QD}
 		\zprava{YourTurnMsg}{S*}{\code{nick;toCall;minRaise;}\newline\code{timeout}}{kdo je na tahu; \code{timeout} v sekundách}{PKR;YourTurnMsg;honza;10;40;30}
 		\zprava{PlayerActionMsg}{S*}{\code{nick;akce;amount;}\newline\code{stack;pot}}{provedený tah nebo blind, včetně tahů po vypršení času}{PKR;PlayerActionMsg;honza;RAISE;60;1940;80}
 		\zprava{BoardMsg}{S*}{\code{cards}}{celý board po skončení sázkového kola (3, 4 nebo 5 karet)}{PKR;BoardMsg;AS,KD,9C}
-		\zprava{HandEndMsg}{S*}{\texttt{showdown;výhry;}\newline\texttt{ukázané}}{konec handu; \code{showdown} je \code{bool}, \texttt{výhry} = \texttt{nick:částka,...}, \texttt{ukázané} = \code{nick:ASKD,...} (bez showdownu prázdné)}{PKR;HandEndMsg;1;honza:80;honza:ASKD,petr:7C2H}
+		\zprava{HandEndMsg}{S*}{\texttt{showdown;výhry;}\newline\texttt{ukázané}}{konec handy; \code{showdown} je \code{bool}, \texttt{výhry} = \texttt{nick:částka,...}, \texttt{ukázané} = \code{nick:ASKD,...} (bez showdownu prázdné)}{PKR;HandEndMsg;1;honza:80;honza:ASKD,petr:7C2H}
 		\zprava{BustedMsg}{S}{--}{příjemce přišel o všechny žetony, hra pokračuje bez něj}{PKR;BustedMsg}
 		\zprava{GameEndMsg}{S*}{\code{nick}}{konec hry a její vítěz}{PKR;GameEndMsg;honza}
 		\zprava{GameEndedMsg}{S*}{--}{hráči jsou vráceni do lobby, bez místnosti}{PKR;GameEndedMsg}
@@ -378,7 +345,7 @@ PKR;YourTurnMsg;honza;10;40;30\n
 		\item \code{minRaise} -- nejmenší povolený \code{amount} pro \code{RAISE}. Největší je sázka hráče v kole + jeho stack (all-in).
 		\item \code{stack} -- žetony, které hráči zbývají po tahu.
 		\item \code{bet} -- sázka hráče v aktuálním sázkovém kole.
-		\item \code{pot} -- všechny vsazené žetony v handu včetně aktuálního kola.
+		\item \code{pot} -- všechny vsazené žetony v handě včetně aktuálního kola.
 		\item \texttt{částka} -- získané žetony včetně vrácené nedorovnané sázky. Hráči s nulou se neuvádějí.
 	\end{itemize}
 
@@ -386,18 +353,12 @@ PKR;YourTurnMsg;honza;10;40;30\n
 
 	Obrázek \ref{fig:automat} ukazuje relaci z pohledu jednoho hráče.
 
-	\afterpage{%
-		\begin{landscape}
-			\thispagestyle{empty}
-			\vspace*{\fill}
-			\begin{center}
-				\makebox[\linewidth][c]{\includegraphics[width=270mm]{state_machine.png}}
-				\captionof{figure}{Stavy a zprávy z pohledu jednoho hráče}
-				\label{fig:automat}
-			\end{center}
-			\vspace*{\fill}
-		\end{landscape}
-	}
+	\begin{figure}[p]
+		\centering
+		\includegraphics[angle=90, width=\textwidth, height=0.94\textheight, keepaspectratio]{state_machine.pdf}
+		\caption{Stavy a zprávy z pohledu jednoho hráče}
+		\label{fig:automat}
+	\end{figure}
 
 	\begin{tabulka}
 		\begin{tabularx}{\textwidth}{@{}P{31mm}LP{45mm}@{}}
@@ -408,11 +369,11 @@ PKR;YourTurnMsg;honza;10;40;30\n
 			\code{LOBBY_WAITING} & přihlášený hráč, v místnosti i mimo ni & \code{RoomsMsg}, \code{JoinMsg}, \code{LeaveMsg}, \code{ReadyMsg}, \code{CorrectQuitMsg} \\
 			\code{LOBBY_READY} & v místnosti, připraven, čeká na ostatní & \code{ReadyCancelMsg} \\
 			\midrule
-			\multicolumn{3}{@{}l}{\code{IN_GAME} (všechny pod-stavy navíc povolují \code{ForcedQuitMsg})} \\
+			\multicolumn{3}{@{}l}{\code{IN_GAME} (všechny podstavy navíc povolují \code{ForcedQuitMsg})} \\
 			\midrule
 			\code{HAND_WAITING} & hraje, ale není na tahu, nebo je all-in & \\
 			\code{HAND_DECISION} & je na tahu & \code{ActionMsg} \\
-			\code{HAND_FOLDED} & složil, čeká na konec handu & \\
+			\code{HAND_FOLDED} & složil, čeká na konec handy & \\
 			\code{HAND_FINISH} & hand skončil, pauza před dalším & \\
 			\code{GAME_LOST} & vyřazený hráč (divák), nebo prohraná hra & \\
 			\code{GAME_WON} & vyhraná hra, čeká na \code{GameEndedMsg} & \\
@@ -426,13 +387,13 @@ PKR;YourTurnMsg;honza;10;40;30\n
 
 	\begin{itemize}
 		\item \textbf{Místnost není stav.} V \code{LOBBY_WAITING} hráč v místnosti je, nebo není. \code{JoinMsg} je platná jen mimo místnost, \code{LeaveMsg} a \code{ReadyMsg} jen v ní.
-		\item \textbf{Průběh handu není stav hráče.} Preflop, flop, turn a river řídí server pro celý stůl.
-		\item \textbf{Začátek handu.} Po \code{GameStartMsg} a \code{NewHandMsg} následují dvě \code{PlayerActionMsg} s blindy a potom \code{YourTurnMsg}.
+		\item \textbf{Průběh handy není stav hráče.} Preflop, flop, turn a river řídí server pro celý stůl.
+		\item \textbf{Začátek handy.} Po \code{GameStartMsg} a \code{NewHandMsg} následují dvě \code{PlayerActionMsg} s blindy a potom \code{YourTurnMsg}.
 		\item \textbf{Vlastní tah.} Hráč dostane \code{AckMsg} i \code{PlayerActionMsg}. Stack a pot klient mění až podle druhé z nich, stejně jako u cizích tahů.
 		\item \textbf{Všichni all-in.} Zbývající \code{BoardMsg} přijdou za sebou bez \code{YourTurnMsg}.
-		\item \textbf{Konec handu a hry.} \code{HandEndMsg} přijde vždy, i bez showdownu. Po pauze následuje \code{NewHandMsg}, nebo \code{GameEndMsg} a \code{GameEndedMsg}. Odejdou-li během pauzy všichni hráči se žetony, vítěz není a divákům přijde jen \code{GameEndedMsg}.
+		\item \textbf{Konec handy a hry.} \code{HandEndMsg} přijde vždy, i bez showdownu. Po pauze následuje \code{NewHandMsg}, nebo \code{GameEndMsg} a \code{GameEndedMsg}. Odejdou-li během pauzy všichni hráči se žetony, vítěz není a divákům přijde jen \code{GameEndedMsg}.
 		\item \textbf{Vyřazení.} \code{BustedMsg} se posílá, jen když hra pokračuje. Divák dostává dál všechny zprávy stolu.
-		\item \textbf{Návrat po výpadku.} Pod-stav po \code{StateMsg} určí klient podle svého \code{stav} a \code{pot}: \code{OUT} $\rightarrow$ \code{GAME_LOST}, jinak \code{pot} = 0 $\rightarrow$ \code{HAND_FINISH}, \code{FOLDED} $\rightarrow$ \code{HAND_FOLDED}, ostatní $\rightarrow$ \code{HAND_WAITING}. Je-li na tahu, přijde ještě \code{YourTurnMsg}.
+		\item \textbf{Návrat po výpadku.} Podstav \code{IN_GAME} po \code{StateMsg} určí klient podle statusu svého místa (pole \code{stav} v seznamu hráčů) a podle \code{pot}: status místa \code{OUT} $\rightarrow$ \code{GAME_LOST}, jinak \code{pot} = 0 $\rightarrow$ \code{HAND_FINISH}, status místa \code{FOLDED} $\rightarrow$ \code{HAND_FOLDED}, ostatní statusy místa $\rightarrow$ \code{HAND_WAITING}. Je-li na tahu, přijde ještě \code{YourTurnMsg}.
 		\item \textbf{Pořadí.} Odpovědi přicházejí v pořadí požadavků (TCP). Mezi požadavkem a odpovědí může přijít oznámení.
 	\end{itemize}
 
@@ -608,7 +569,7 @@ PKR;YourTurnMsg;honza;10;40;30\n
 		\item Po vypršení času na tah provede server \code{CHECK}, je-li možný, jinak \code{FOLD}. Za nečinnost se hráč ze hry neodebírá.
 	\end{itemize}
 
-	\section*{Konec handu a hry}
+	\section*{Konec handy a hry}
 	\begin{itemize}
 		\item Zbývá-li jediný nesložený hráč, bere pot bez showdownu.
 		\item Při různě vysokých all-in sázkách vznikají side poty. Každý pot vyhrává nejlepší kombinace mezi nesloženými hráči, kteří do něj přispěli.
@@ -662,24 +623,7 @@ PKR;YourTurnMsg;honza;10;40;30\n
 
 	\begin{figure}[H]
 		\centering
-		\begin{tikzpicture}[
-			font=\footnotesize, box/.style={draw, rounded corners=2pt, align=center, minimum height=8mm, minimum width=34mm},
-			>={Stealth[length=2mm]}, lab/.style={font=\scriptsize\ttfamily, align=left}
-		]
-			\node[box, minimum width=76mm] (net) {\texttt{net}};
-			\node[box, minimum width=76mm, below=17mm of net] (ses) {\texttt{session}};
-			\node[box, below=12mm of ses.south west, anchor=north west] (lob) {\texttt{lobby}};
-			\node[box, below=12mm of ses.south east, anchor=north east] (gam) {\texttt{game}};
-			\node[box, below=7mm of gam] (eng) {\texttt{engine}};
-			\draw[->] ([xshift=-22mm]net.south) -- node[left, lab] {session\_on\_msg\\session\_on\_close\\session\_on\_tick\\session\_next\_deadline\_ms} ([xshift=-22mm]ses.north);
-			\draw[->] ([xshift=22mm]ses.north) -- node[right, lab] {net\_to\_send\_buf\\net\_set\_preclosing\_flag} ([xshift=22mm]net.south);
-			\draw[->] ([xshift=-5mm]lob.north |- ses.south) -- node[left, lab] {handlery} ([xshift=-5mm]lob.north);
-			\draw[->] ([xshift=5mm]gam.north) -- node[right, lab] {session\_send\\session\_reject} ([xshift=5mm]gam.north |- ses.south);
-			\draw[->] ([xshift=-5mm]gam.north |- ses.south) -- node[left, lab] {handlery} ([xshift=-5mm]gam.north);
-			\draw[->] ([xshift=5mm]lob.north) -- ([xshift=5mm]lob.north |- ses.south);
-			\draw[<->] (lob) -- (gam);
-			\draw[->] (gam) -- (eng);
-		\end{tikzpicture}
+		\includegraphics{figures/server_layers.pdf}
 		\caption{Vrstvy serveru a funkce, přes které se volají}
 	\end{figure}
 
@@ -955,7 +899,7 @@ if (def->handle != session_handle_pong)
 
 	Spojení a hráč nejsou totéž. Spojení (\code{conn_t}) je jedno TCP připojení, hráč (\code{player_t}) je přihlášená relace s přezdívkou. Mimo hru zanikají společně, ve hře ale hráč výpadek přežije a nové spojení se k němu připojí. Spojení bez hráče má jen první krok diagramu, \code{CONNECTED}.
 
-	\code{DISCONNECTED} není v kódu samostatná hodnota stavu. Je to hráč bez spojení (\code{conn == NULL}) a v \code{state} mu zůstává pod-stav, do kterého se vrátí. Server ho během odpojení dál aktualizuje, návrat proto nevyžaduje žádné obnovování stavu na straně serveru.
+	\code{DISCONNECTED} není v kódu samostatná hodnota stavu. Je to hráč bez spojení (\code{conn == NULL}) a v \code{state} mu zůstává podstav, do kterého se vrátí. Server ho během odpojení dál aktualizuje, návrat proto nevyžaduje žádné obnovování stavu na straně serveru.
 
 	\subsubsection{Dva různé stavy hráče ve hře}
 
@@ -970,7 +914,7 @@ if (def->handle != session_handle_pong)
 		\end{tabularx}
 	\end{tabulka}
 
-	\code{OUT} je status místa: hráč je vyřazený a nedostává karty. \code{GAME_LOST} je stav automatu: hráč je divák a smí poslat jen \code{PongMsg} a \code{ForcedQuitMsg}. Při vyřazení se nastaví obojí zároveň. Průběh handu (kolo, kdo je na tahu) není stav hráče, ale stav hry společný pro celý stůl (\code{game_t}).
+	\code{OUT} je status místa: hráč je vyřazený a nedostává karty. \code{GAME_LOST} je stav automatu: hráč je divák a smí poslat jen \code{PongMsg} a \code{ForcedQuitMsg}. Při vyřazení se nastaví obojí zároveň. Průběh handy (kolo, kdo je na tahu) není stav hráče, ale stav hry společný pro celý stůl (\code{game_t}).
 
 	\subsection{Potvrzování bez opakovaného odesílání}
 
@@ -1024,7 +968,7 @@ if (def->handle != session_handle_pong)
 			\toprule
 			Možnost & Důsledek \\
 			\midrule
-			zůstane, může se vrátit $\checkmark$ & dostane \code{OUT} jako každý vyřazený, jen mu nepřijde \code{BustedMsg}, protože nemá spojení. Když se vrátí včas, \code{StateMsg} ho ukáže jako \code{OUT}, takže je divák. Když se nevrátí, po reconnect timeoutu je odebrán \\
+			zůstane, může se vrátit $\checkmark$ & dostane status místa \code{OUT} jako každý vyřazený, jen mu nepřijde \code{BustedMsg}, protože nemá spojení. Když se vrátí včas, \code{StateMsg} ho ukáže se statusem místa \code{OUT}, takže je divák. Když se nevrátí, po reconnect timeoutu je odebrán \\
 			hned ho odebrat & vyřazený a zároveň odpojený hráč by byl rovnou odstraněn a přezdívka by se uvolnila. Na návrat by se nečekalo \\
 			\bottomrule
 		\end{tabularx}
@@ -1034,7 +978,7 @@ if (def->handle != session_handle_pong)
 
 	\begin{itemize}
 		\item odpojí se až poté, co vsadil všechno, board se rozdá do konce a hráč prohraje,
-		\item odpojí se v pauze s malým stackem a v dalším handu ho do all-inu dostane blind, který se platí automaticky.
+		\item odpojí se v pauze s malým stackem a v další handě ho do all-inu dostane blind, který se platí automaticky.
 	\end{itemize}
 
 	\section{Klient}
@@ -1043,7 +987,7 @@ if (def->handle != session_handle_pong)
 
 	\begin{lstlisting}
 main.py → gui.py → session.py → connection.py → protocol.py
-                   session.py → game_model.py
+                                → game_model.py
 \end{lstlisting}
 
 	\subsection{\texttt{protocol.py}}
@@ -1135,7 +1079,27 @@ MSG_YOUR_TURN: (decode_nick, decode_uint, decode_uint, decode_uint),
 
 	\subsection{\texttt{gui.py} a grafika}
 
-	\todo[inline]{Doplnit: gui.py a grafika.}
+	Celé rozhraní tvoří jedno okno \code{PokerWindow}. Nahoře má informační pruh, pod ním je vždy jedna ze tří obrazovek:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{30mm}P{44mm}L@{}}
+			\toprule
+			Obrazovka & Stavy & Obsah \\
+			\midrule
+			\code{ConnectScreen} & \code{OFFLINE}, \code{CONNECTED} & adresa, port a přezdívka, tlačítka \emph{Connect} a \emph{Cancel} \\
+			\code{LobbyScreen} & \code{LOBBY_WAITING}, \code{LOBBY_READY} & seznam místností, hráči vlastní místnosti a jejich připravenost \\
+			\code{GameScreen} & podstavy \code{IN_GAME} & tabulka hráčů, board, pot, vlastní karty, tlačítka tahů a výpis událostí \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\begin{itemize}
+		\item Všechny tři obrazovky vzniknou při startu v konstruktoru okna a existují až do jeho zavření. Vidět je jen jedna: \code{show_screen_for_state} podle stavu session zobrazí správnou (\code{pack}) a předchozí skryje (\code{pack_forget}).
+		\item Ve stavu \code{DISCONNECTED} zůstane vidět poslední obrazovka. Její tlačítka jsou neaktivní a informační pruh ukazuje červeně odpočet obnovy s tlačítkem \emph{Stop reconnecting}. Jinak pruh ukazuje modře poslední hlášení pro uživatele (\code{session.notice}).
+		\item \code{__init__} každé obrazovky vytvoří její widgety jednou. Metoda \code{refresh_from_session} je pak přepíše podle aktuálních dat session. Volá se po každé změně.
+		\item Obrazovky nedrží žádný stav hry, jen ho čtou ze \code{session} a \code{session.game}. Tlačítka volají metody \code{request_*} session. Zda je tlačítko aktivní, určuje \code{can_send_request}, uživatel proto nemůže odeslat požadavek, který v aktuálním stavu není povolený, ani další požadavek, dokud se čeká na odpověď.
+		\item Karty se kreslí na \code{tk.Canvas}: hodnota jako text, barva jako mnohoúhelníky a kruhy (\code{draw_suit}). Znaky barev z Unicode nejsou použité, protože Tk bez knihovny Xft (např. Python nainstalovaný přes \code{uv}) nemusí mít písmo, které je obsahuje. Ze stejného důvodu se pro hodnotu karty volí písmo Liberation Sans, pokud je v systému.
+	\end{itemize}
 
 	\chapter{Významné implementační detaily}
 
@@ -1616,7 +1580,7 @@ static int pack(hand_category_t category, const int ranks_ordered[5]) {
 
 	\subsection{Rozdělení potů}
 
-	\code{pot_split} dostane pro každé místo celkový vklad do handu (\code{total}) a skóre (\code{score}, záporné znamená složil nebo odešel). Vrátí výhry (\code{won}). Hlavní a side poty se během sázení nevedou, vzniknou až zde:
+	\code{pot_split} dostane pro každé místo celkový vklad do handy (\code{total}) a skóre (\code{score}, záporné znamená složil nebo odešel). Vrátí výhry (\code{won}). Hlavní a side poty se během sázení nevedou, vzniknou až zde:
 
 	\begin{enumerate}
 		\item Najde se nejmenší nenulový zbývající vklad mezi soutěžícími (\code{min_share}). Není-li žádný, konec.
@@ -1716,49 +1680,79 @@ odd = 0;
 
 	\section{Klient}
 
-	\todo[inline]{Doplnit: významné implementační detaily klienta.}
+	\subsection{Dvě vlákna a dvě fronty}
 
-	\chapter{Největší problémy}
-
-	\section{Samotný návrh}
-
-	Nejnáročnější byl návrh protokolu a automatu před začátkem programování. Hra má hodně stavů, zpráv a hlavně okrajových případů, které se navzájem kombinují: výpadek na tahu, výpadek během all-inu, odchod posledního soupeře nebo návrat v pauze mezi handy. Každý z nich musí mít jednoznačné řešení na serveru i na klientovi. Obtížné nebylo vyřešit jednotlivý případ, ale udržet ucelený pohled, ve kterém si protokol, diagram, pravidla a kód neodporují.
-
-	\section{Volba mechanismu pro obsluhu spojení}
-
-	Druhým problémem bylo, čím server „probouzet“ a obsluhovat více klientů najednou:
+	Klient běží ve dvou vláknech. Každé dělá jinou práci a žádná data spolu nesdílejí kromě dvou front a jednoho příznaku:
 
 	\begin{tabulka}
-		\begin{tabularx}{\textwidth}{@{}P{26mm}LL@{}}
+		\begin{tabularx}{\textwidth}{@{}P{28mm}LL@{}}
 			\toprule
-			Možnost & Výhody & Nevýhody \\
+			& Hlavní vlákno & Síťové vlákno \\
 			\midrule
-			vlákna & přímočará obsluha jednoho klienta & sdílené místnosti a hráče je nutné zamykat, riziko souběhu a deadlocku \\
-			\code{select()} & jedno vlákno, rozšířený & pevný limit \code{FD_SETSIZE} na číslo deskriptoru, volání přepisuje předané množiny \\
-			\code{poll()} $\checkmark$ & jedno vlákno, bez zámků, bez pevného limitu, oddělené \code{events} a \code{revents} & prochází se všechna spojení, při desítkách klientů zanedbatelné \\
+			Kód & Tk (\code{mainloop}), \code{gui.py}, \code{session.py}, \code{game_model.py} & \code{ServerConnection.run_network_thread} \\
+			Smí & měnit widgety a stav klienta & používat socket \\
+			Nesmí & čekat na síť & sahat na widgety ani na stav klienta \\
+			Životnost & celý běh programu & jedno spojení, každý pokus o obnovu má nové vlákno \\
 			\bottomrule
 		\end{tabularx}
 	\end{tabulka}
 
-	\code{poll()} byl zvolený jako kompromis jednoduchosti, efektivity a robustnosti.
-
-	\section{Konstrukce smyčky kolem \texttt{poll()}}
-
-	Samotné volání \code{poll()} je jednoduché, obtížnější je kód okolo něj:
-
 	\begin{itemize}
-		\item sestavit pole pro \code{poll()} ze slotů s mezerami a najít cestu zpět ke spojení,
-		\item žádat o \code{POLLOUT} jen tehdy, když je co odesílat,
-		\item zavírat spojení až po odeslání poslední odpovědi a nikdy uprostřed procházení hráčů,
-		\item probudit smyčku včas i pro události, které se sítí nesouvisejí (konec tahu, pauza, vypršení návratu), a přitom nezatáhnout herní logiku do síťové vrstvy.
+		\item \code{lines_to_send} -- hlavní vlákno do ní vkládá hotové řádky (\code{send_message}), síťové je odesílá.
+		\item \code{events} -- síťové vlákno do ní vkládá události (\code{ConnectionEvent}), hlavní je zpracovává.
+		\item \code{stop_requested} (\code{threading.Event}) -- hlavní vlákno jím žádá o ukončení spojení.
 	\end{itemize}
 
-	Řešení popisují sekce o síťové smyčce a časovaných událostech (\ref{sec:udalosti}).
+	Fronty \code{queue.Queue} mají zamykání v sobě, klient proto žádné vlastní zámky nepotřebuje. Obě strany frontu čtou funkcí \code{get_nowait}, která nečeká, a zápis \code{put} do neomezené fronty také nečeká. Hlavní vlákno tak nikdy nečeká na síťové.
+
+	\newpage
+
+	Smyčka síťového vlákna (\code{exchange_lines_until_stopped}):
+
+	\begin{lstlisting}
+while True:
+    odešli všechny řádky z lines_to_send
+    je nastaveno stop_requested?           → konec, socket se zavře
+    recv() s timeoutem 0,1 s
+        timeout:  ticho delší než 15 s?    → událost lost, jinak znovu
+        chyba nebo 0 bajtů                 → událost lost
+        data:     řádky → decode → událost message / invalid_message
+\end{lstlisting}
+
+	\begin{itemize}
+		\item Vlákno nemůže čekat zároveň na socketu a na frontě. Proto \code{recv()} čeká nejvýš 0,1 s (\code{RECV_POLL_S}) a mezi čekáními vlákno odešle, co přibylo ve frontě. Odeslání se tak zpozdí nejvýš o 0,1 s.
+		\item Stejný timeout slouží k měření ticha serveru. Když nepřijde žádný celý řádek déle než 15 s, vlákno ohlásí ztrátu spojení.
+		\item Na \code{PingMsg} odpovídá síťové vlákno samo, \code{PongMsg} vloží do \code{lines_to_send}. Odpověď na ping tedy nezávisí na tom, zda hlavní vlákno stíhá.
+		\item Frontu \code{events} vlastní session a předává ji každému novému spojení. Události starého spojení, které ve frontě ještě zůstaly, \code{process_connection_events} pozná podle odkazu na spojení a zahodí je.
+		\item Při zavření okna session nastaví \code{stop_requested} a nejvýš 1 s počká na konec vlákna (\code{join}), aby stihlo odeslat \code{CorrectQuitMsg}. Vlákno je typu \emph{daemon}, takže proces neudrží naživu ani tehdy, když nestihne skončit.
+	\end{itemize}
+
+	\subsection{Obnovování okna: \texttt{poll\_session}}
+
+	Tk smí widgety měnit jen z hlavního vlákna a síťové vlákno okno nijak neprobudí. Hlavní vlákno se proto na síť ptá samo: \code{PokerWindow.poll_session} se pomocí \code{after()} naplánuje každých 50 ms (\code{SESSION_POLL_MS}). Jedno volání udělá toto:
+
+	\begin{enumerate}
+		\item \code{session.process_connection_events()} vybere z fronty \code{events} všechny události a zpracuje je. Pak případně spustí další pokus o obnovu spojení (\code{continue_recovery}). Vrací, zda se něco změnilo.
+		\item Okno složí n-tici \code{(state, notice, len(pending_requests))} a porovná ji s tou, kterou naposledy zobrazilo (\code{shown_status}).
+		\item Pokud přišla událost nebo se n-tice liší, zobrazí obrazovku podle stavu (\code{show_screen_for_state}) a zavolá její \code{refresh_from_session}.
+		\item Vždy obnoví informační pruh a na herní obrazovce text o tahu. Oba obsahují odpočet, který se mění i bez zpráv.
+		\item V bloku \code{finally} se naplánuje další volání, smyčka tedy nepřestane běžet ani po výjimce. Výjimku zaloguje \code{report_callback_exception} a okno běží dál.
+	\end{enumerate}
+
+	N-tice ve 2. kroku zachytí změny, které nevyvolala síť, ale uživatel. Kliknutí odešle požadavek a přidá záznam do \code{pending_requests}, takže tlačítka musí zešednout. Chybně zadaná částka změní \code{notice}. V obou případech v kroku 1 žádná událost nepřijde, okno se přesto překreslí.
+
+	Překresluje se vždy celá obrazovka, ne jen to, co se změnilo. Je to jednodušší a při jednom překreslení za zprávu to nevadí. Tři věci by překreslení rozbilo, proto jsou ošetřené zvlášť:
+
+	\begin{itemize}
+		\item Částka u \emph{Raise to} se předvyplní jen jednou za tah (\code{prefilled_turn}), jinak by se přepisovalo, co uživatel právě píše.
+		\item Do výpisu událostí se přidávají jen nové řádky, aby se neposunul.
+		\item V seznamu místností zůstane vybraná místnost vybraná i po jeho obnovení.
+	\end{itemize}
+
+	Stejná smyčka obsluhuje i časování obnovy spojení, klient tedy nemá žádný další časovač ani vlákno. Mezi příchodem zprávy a jejím zobrazením uplyne nejvýš 50 ms.
 
 	\chapter{Závěr}
 
 	Výsledkem je server v C a grafický klient v Pythonu, které umožňují hrát No-Limit Texas Hold'em ve 2 až 9 hráčích v několika nezávislých místnostech. Obě aplikace zvládají více her za sebou bez restartu, krátkodobý i dlouhodobý výpadek a nevalidní data.
-
-	Během vývoje vznikla sada 184 automatických testů včetně integračních, které spouštějí skutečný server a komunikují s ním přes TCP. Pokrývají protokol, lobby, průběh hry, rozdělení potů, výpadky a klientskou část bez grafického rozhraní. Všechny procházejí i se serverem spuštěným pod nástrojem \code{valgrind}. Testy nejsou součástí odevzdaného archivu.
 
 \end{document}

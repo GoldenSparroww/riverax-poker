@@ -1,0 +1,32 @@
+% Obrázek do documentation.tex. Překlad: pdflatex sequence.tex (vznikne sequence.pdf).
+\documentclass[10pt, border=1pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[czech]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, babel}
+\DisableLigatures{encoding=*, family=tt*}
+
+\begin{document}
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=1.8mm]}, y={(0mm,-5.6mm)}]
+	\def\R{92mm}
+	\node[draw, rounded corners=2pt, inner sep=4pt] at (0,-0.9) {klient};
+	\node[draw, rounded corners=2pt, inner sep=4pt] at (\R,-0.9) {server};
+	\draw[gray] (0,-0.3) -- (0,19);
+	\draw[gray] (\R,-0.3) -- (\R,19);
+	\foreach \y/\t in {
+		0.6/{NicknameMsg;honza}, 2.6/{RoomsMsg}, 4.6/{JoinMsg;1}, 7.6/{ReadyMsg}, 14.6/{ActionMsg;CALL}}
+		\draw[->] (0,\y) -- node[above=-0.5mm] {\texttt{\t}} (\R,\y);
+	\foreach \y/\t in {
+		1.6/{NicknameOkMsg}, 3.6/{RoomListMsg;...}, 5.6/{AckMsg}, 6.6/{RoomInfoMsg;1;...},
+		8.6/{AckMsg}, 9.6/{RoomInfoMsg;1;...}, 10.6/{GameStartMsg;...},
+		11.6/{PlayerActionMsg;...;SB;...}, 12.6/{PlayerActionMsg;...;BB;...}, 13.6/{YourTurnMsg;honza;...},
+		15.6/{AckMsg}, 16.6/{PlayerActionMsg;honza;CALL;...}, 18.4/{HandEndMsg;...}}
+		\draw[->] (\R,\y) -- node[above=-0.5mm] {\texttt{\t}} (0,\y);
+	\node[gray!60!black] at (46mm,17.2) {další tahy a společné karty};
+	\foreach \a/\b/\t in {0.2/1.9/přihlášení, 2.2/9.9/lobby, 10.2/18.8/hra}
+		\draw[gray] (\R+4mm,\a) -- node[right, black] {\t} (\R+4mm,\b);
+\end{tikzpicture}
+\end{document}
