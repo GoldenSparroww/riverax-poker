@@ -27,10 +27,12 @@ def draw_suit(canvas: tk.Canvas, suit: str, x: int, y: int, color: str) -> None:
     because Tk without Xft (e.g. in Python from uv) may have no font with them.
     """
     def draw_polygon(*points: int) -> None:
+        """Polygon from points relative to the center of the suit."""
         moved = [value + (y if i % 2 else x) for i, value in enumerate(points)]
         canvas.create_polygon(*moved, fill=color, outline=color)
 
     def draw_circle(center_x: int, center_y: int, radius: int) -> None:
+        """Circle with the center relative to the center of the suit."""
         canvas.create_oval(
             x + center_x - radius, y + center_y - radius,
             x + center_x + radius, y + center_y + radius, fill=color, outline=color,
@@ -55,6 +57,7 @@ def draw_suit(canvas: tk.Canvas, suit: str, x: int, y: int, color: str) -> None:
 
 
 def set_button_enabled(button: ttk.Button, is_enabled: bool) -> None:
+    """Enables or disables a ttk button."""
     button.state(["!disabled" if is_enabled else "disabled"])
 
 
@@ -62,6 +65,7 @@ class CardRow(tk.Frame):
     """A row of card places, a place without a card is empty."""
 
     def __init__(self, parent: tk.Misc, card_count: int) -> None:
+        """Creates card_count empty card places."""
         super().__init__(parent, bg=TABLE_COLOR)
         # Tk without Xft cannot scale every font, Liberation Sans is the safer choice there
         has_liberation = "liberation sans" in (name.lower() for name in font.families(self))
@@ -74,6 +78,7 @@ class CardRow(tk.Frame):
             self.card_places.append(place)
 
     def show_cards(self, cards: List[str]) -> None:
+        """Draws the cards from the left, the remaining places are left empty."""
         for i, place in enumerate(self.card_places):
             place.delete("all")
             if i < len(cards):
@@ -93,6 +98,7 @@ class ConnectScreen(ttk.Frame):
     """The address of the server and the nickname."""
 
     def __init__(self, parent: tk.Misc, session: Session, host: str, port: str, nick: str) -> None:
+        """Creates the form, the entries are prefilled from the command line options."""
         super().__init__(parent, padding=40)
         self.session = session
         self.host_text = tk.StringVar(value=host)
@@ -123,6 +129,7 @@ class ConnectScreen(ttk.Frame):
         self.status_label.grid(row=6, column=0, columnspan=2, pady=12)
 
     def connect_with_typed_values(self) -> None:
+        """Checks the typed values and starts the login, or shows the error in the info bar."""
         host = self.host_text.get().strip()
         port_text = self.port_text.get().strip()
         nick = self.nick_text.get().strip()
@@ -133,6 +140,7 @@ class ConnectScreen(ttk.Frame):
             self.session.start_login(host, int(port_text), nick)
 
     def refresh_from_session(self) -> None:
+        """Disables the form while connecting."""
         is_connecting = self.session.state == State.CONNECTED
         for entry in self.entries:
             entry.state(["disabled" if is_connecting else "!disabled"])
@@ -150,6 +158,7 @@ class LobbyScreen(ttk.Frame):
     ]
 
     def __init__(self, parent: tk.Misc, session: Session) -> None:
+        """Creates both tables and their buttons once, refresh_from_session only fills them."""
         super().__init__(parent, padding=12)
         self.session = session
         self.columnconfigure(0, weight=3)
@@ -206,15 +215,18 @@ class LobbyScreen(ttk.Frame):
             button.pack(side="left", padx=(0, 6))
 
     def find_selected_room_id(self) -> Optional[int]:
+        """Id of the room selected in the table, None if nothing is selected."""
         selection = self.room_table.selection()
         return int(selection[0]) if selection else None
 
     def join_selected_room(self) -> None:
+        """Sends JoinMsg for the selected room."""
         room_id = self.find_selected_room_id()
         if room_id is not None:
             self.session.request_join_room(room_id)
 
     def refresh_from_session(self) -> None:
+        """Rewrites both tables from the session, the selected room stays selected."""
         self.title_label.config(text=f"Lobby - {self.session.nick}")
         if self.session.room_id is None:
             self.room_label.config(text="You are in no room")
@@ -238,6 +250,7 @@ class LobbyScreen(ttk.Frame):
         self.refresh_buttons()
 
     def refresh_buttons(self) -> None:
+        """Enables only the buttons whose request can be sent now."""
         can_send = self.session.can_send_request
         is_room_selected = self.find_selected_room_id() is not None
         set_button_enabled(self.join_button, is_room_selected and can_send(protocol.MSG_JOIN))
@@ -257,6 +270,7 @@ class GameScreen(ttk.Frame):
     ]
 
     def __init__(self, parent: tk.Misc, session: Session) -> None:
+        """Creates all widgets once, refresh_from_session only changes their content."""
         super().__init__(parent, padding=12)
         self.session = session
         self.prefilled_turn: Optional[tuple] = None  # for which turn the raise amount was prefilled
@@ -298,6 +312,7 @@ class GameScreen(ttk.Frame):
         scrollbar.grid(row=0, column=1, sticky="ns")
 
     def build_card_area(self) -> tk.Frame:
+        """Creates the green area with the board, the pot and my cards."""
         area = tk.Frame(self, bg=TABLE_COLOR, padx=12, pady=10)
         area.columnconfigure(1, weight=1)
         text_style = {"bg": TABLE_COLOR, "fg": "white", "font": ("TkDefaultFont", 12, "bold")}
@@ -312,6 +327,7 @@ class GameScreen(ttk.Frame):
         return area
 
     def build_action_area(self) -> ttk.Frame:
+        """Creates the turn label, the action buttons and the raise amount entry."""
         area = ttk.Frame(self)
         self.turn_label = ttk.Label(area, font=("TkDefaultFont", 12, "bold"))
         self.turn_label.pack(anchor="w", pady=(0, 6))
@@ -342,12 +358,14 @@ class GameScreen(ttk.Frame):
         return area
 
     def can_play_action(self, action: str) -> bool:
+        """True if I am on turn, no request is pending and the rules allow the action."""
         return (
             self.session.can_send_request(protocol.MSG_ACTION)
             and action in self.session.game.list_my_allowed_actions()
         )
 
     def raise_to_typed_amount(self) -> None:
+        """Sends RAISE with the typed amount, or shows why the amount is invalid."""
         if not self.can_play_action("RAISE"):
             return
         amount_text = self.raise_amount_text.get().strip()
@@ -358,10 +376,12 @@ class GameScreen(ttk.Frame):
             self.session.request_action("RAISE", int(amount_text))
 
     def raise_all_in(self) -> None:
+        """Sends RAISE with my whole stack."""
         if self.can_play_action("RAISE"):
             self.session.request_action("RAISE", self.session.game.my_all_in_amount)
 
     def refresh_from_session(self) -> None:
+        """Redraws the whole table from session.game."""
         game = self.session.game
         if game is None:
             return
@@ -380,6 +400,7 @@ class GameScreen(ttk.Frame):
         self.refresh_turn_label()
 
     def refresh_player_table(self, game: GameModel) -> None:
+        """Rewrites the player table, highlights the player on turn and disconnected players."""
         self.player_table.delete(*self.player_table.get_children())
         for player in game.players.values():
             is_on_turn = player.nick == game.nick_on_turn
@@ -402,6 +423,7 @@ class GameScreen(ttk.Frame):
 
     @staticmethod
     def describe_player_state(player: Player) -> str:
+        """Text of the State column."""
         if player.is_disconnected:
             return "DISCONNECTED"
         return {
@@ -410,6 +432,7 @@ class GameScreen(ttk.Frame):
         }[player.state]
 
     def refresh_action_area(self, game: GameModel) -> None:
+        """Enables the allowed actions, prefills the raise amount once per turn."""
         for action, button in self.action_buttons.items():
             set_button_enabled(button, self.can_play_action(action))
         can_raise = self.can_play_action("RAISE")
@@ -431,6 +454,7 @@ class GameScreen(ttk.Frame):
             self.raise_range_label.config(text="")
 
     def refresh_event_list(self, game: GameModel) -> None:
+        """Appends only the new events, clears the list when a new game starts."""
         if self.shown_event_log is not game.event_log:  # a new game
             self.shown_event_log = game.event_log
             self.event_list.delete(0, "end")
@@ -446,6 +470,7 @@ class GameScreen(ttk.Frame):
             self.turn_label.config(text=self.describe_turn(game))
 
     def describe_turn(self, game: GameModel) -> str:
+        """Who is on turn and how many seconds are left."""
         if game.nick_on_turn is None:
             if self.session.state == State.HAND_FINISH:
                 return "The hand is over"
@@ -466,6 +491,7 @@ class PokerWindow(tk.Tk):
     """
 
     def __init__(self, session: Session, host: str, port: str, nick: str) -> None:
+        """Creates the info bar and all three screens (hidden) and starts poll_session."""
         super().__init__()
         self.session = session
         self.title("Riverax Poker")
@@ -492,6 +518,10 @@ class PokerWindow(tk.Tk):
         self.poll_session()
 
     def poll_session(self) -> None:
+        """
+        Runs every SESSION_POLL_MS: processes the network events, redraws the screen only
+        if something changed, and updates the info bar and the turn countdown every time.
+        """
         try:
             has_news = self.session.process_connection_events()
             status = (
@@ -508,6 +538,7 @@ class PokerWindow(tk.Tk):
             self.after(SESSION_POLL_MS, self.poll_session)
 
     def show_screen_for_state(self) -> None:
+        """Shows the screen that belongs to the session state, hides the previous one."""
         state = self.session.state
         if state == State.DISCONNECTED:
             return  # the last screen stays visible (disabled), the info bar tells what happens
@@ -525,6 +556,7 @@ class PokerWindow(tk.Tk):
             self.current_screen = screen
 
     def refresh_info_bar(self) -> None:
+        """Shows the notice of the session, or the reconnect countdown with the Stop button."""
         is_recovering = self.session.state == State.DISCONNECTED
         if is_recovering:
             text = (
@@ -544,6 +576,7 @@ class PokerWindow(tk.Tk):
             self.stop_button.pack_forget()
 
     def close_window(self) -> None:
+        """Ends the session (logout in the lobby) and closes the window."""
         self.session.close_for_exit()
         self.destroy()
 
