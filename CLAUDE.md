@@ -1,19 +1,15 @@
 # CLAUDE.md
 
-KIV/UPS semester project: network multiplayer Poker (Texas Hold'em No-Limit) over TCP
+Network multiplayer Poker (Texas Hold'em No-Limit) over TCP
 with a text protocol. Server in C (BSD sockets only, no networking/serialization libraries),
 client in Python with a GUI.
-
-## Communication
-
-- Talk to the user in Czech.
 
 ## Sources of truth
 
 - Assignment: `docs/cz/assignment.pdf`
-- Protocol: `docs/cz/protocol.md`
+- Protocol: `docs/cz/design/protocol.md`
 - State machine: `docs/cz/state_machine.puml`
-- Rules and decisions: `docs/cz/decisions_about_game_rules.md`
+- Rules and decisions: `docs/cz/design/decisions_about_game_rules.md`
 - Protocol, FSM and rules are agreed upon. Do not change them without asking.
 
 ## Working style
