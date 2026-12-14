@@ -1,0 +1,250 @@
+% English version of the KIV/UPS semester project assignment (the original is docs/cz/assignment.pdf).
+% Build: pdflatex assignment.tex (creates assignment.pdf).
+\documentclass[11pt, a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[margin=25mm]{geometry}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{enumitem}
+\usepackage{amssymb}
+\usepackage[hidelinks]{hyperref}
+
+\pagestyle{plain}
+\setlength{\parindent}{0pt}
+
+\definecolor{titleblue}{HTML}{2E74B5}
+\definecolor{mred}{HTML}{FF0000}
+\definecolor{morange}{HTML}{FFC000}
+\definecolor{mblue}{HTML}{00B0F0}
+
+% Colored marks of the requirement categories (see the legend)
+\newcommand{\red}{\textcolor{mred}{$\bullet$}\ }
+\newcommand{\orange}{\textcolor{morange}{$\bullet$}\ }
+\newcommand{\blue}{\textcolor{mblue}{$\bullet$}\ }
+
+% List levels as in the original: dash, circle, square
+\setlist[itemize,1]{label=-, leftmargin=12mm, itemsep=1pt, topsep=2pt}
+\setlist[itemize,2]{label=o, leftmargin=8mm, itemsep=0pt, topsep=0pt}
+\setlist[itemize,3]{label=\tiny$\blacksquare$, leftmargin=8mm, itemsep=0pt, topsep=0pt}
+
+\newcommand{\head}[1]{\par\medskip\textbf{#1}\par\smallskip}
+
+\begin{document}
+
+{\Large\color{titleblue} Semester project assignment for the KIV/UPS course}
+
+\medskip
+
+\fbox{\parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule}{\small
+	\textbf{Note:} The original assignment is written in Czech (\texttt{docs/cz/assignment.pdf}).
+	This is a rewritten version, not just a translation: the original \texttt{.docx} source was not available,
+	so the text was typeset again. The formatting therefore differs from the original, but the information content is the same.
+}}
+
+\begin{itemize}
+	\item multiplayer network game, server-client architecture (1:N), PC
+	\item server: C/C++
+	\item client: Java, C\# (also e.g. Unity), Kotlin or another high-level language (must be approved by the tutor)
+\end{itemize}
+
+\head{Assignment variants:}
+
+\begin{itemize}
+	\item turn-based game (Prší, Mariáš, chess, gomoku, ...)
+	\item real-time game (various platformers and shooters, tanks, ``Bulánci'', ...)
+	\item pseudo-real-time (Pong, Arkanoid, ...)
+\end{itemize}
+
+\head{Protocol requirements:}
+
+\begin{itemize}
+	\item a text protocol over the TCP or UDP transport protocol
+	\begin{itemize}
+		\item if the assignments within a lab group are the same (max. 2), each student uses a different one
+	\end{itemize}
+	\item no encryption
+	\item use the knowledge from the labs in the design (e.g. transparency of data transfer, etc.)
+	\item when nothing happens (no player does anything), nothing is sent
+	\begin{itemize}
+		\item an occasional ping message may be an exception
+	\end{itemize}
+	\item every request gets some reaction (even if it is only a one-character confirmation that the operation succeeded)
+\end{itemize}
+
+\head{Legend:}
+
+\begin{itemize}
+	\item \red items marked red: failing to meet them automatically leads to the work being returned
+	\item \orange items marked orange: failing to meet them does not have to lead to the work being returned (they are still mandatory)
+	\item \blue items marked blue: the work will no longer be returned because of them
+\end{itemize}
+
+\head{Application requirements:}
+
+\begin{itemize}
+	\item \red at submission the applications are built with a standard build automation tool (make, ant, maven, scons, ...; not a bash script, not manually with gcc/javac, not through an IDE)
+	\begin{itemize}
+		\item if you need some library, Java version, ..., make sure to get it and install it before the presentation
+	\end{itemize}
+	\item \red using any library for network communication and message serialization is forbidden -- your code handles this by itself, using only BSD sockets (server) and the native support in the standard library (client; Java, C\#, ...); not even the C++2y networking interface may be used
+	\item \orange the code of the applications is suitably structured into modules or classes
+	\item \orange the code is sufficiently and reasonably documented with comments
+	\item \red the applications (server and client) are stable, they do not crash on a segfault (or others), all exceptions are handled, the applications do not hang (e.g. deadlock)
+	\item \red the number of players in a game is limited only by the rules of the game; however, it should always be possible to play it to the end with 2 people (so that we can test it)
+	\item \orange after entering, the player gets into a ``lobby'' with rooms, the player can choose a room and enter it (if it does not exceed the player limit); alternatively the player is put into a queue and waits for the game room to fill up
+	\item \red the game allows recovery after an outage caused by an unexpected termination of the client, short-term or long-term network unavailability
+	\begin{itemize}
+		\item according to the rules of the game, then either:
+		\begin{itemize}
+			\item the game waits for the player to return (the game is paused)
+			\item the game does not wait for the player to return, it continues and after the recovery the player joins the next round of the game (but the player's state is still restored after connecting)
+			\item the game does not wait for the player to return, it continues (but the player's state is still restored after connecting)
+		\end{itemize}
+		\item a short-term unavailability must not force the player to try to connect manually (the client does everything automatically)
+		\item a long-term unavailability, on the contrary, should (also with an appropriate message to the player)
+		\item all players in the game must know about the outage of an opponent (short-term, long-term)
+		\item a player who is unavailable long-term is removed from the game; the game can then end the room (according to the rules, usually it cannot be done otherwise) and return the active opponent back to the lobby
+	\end{itemize}
+	\item \orange after the end of the game the players are moved back to the ``lobby''
+	\item \red both applications must run without the need to restart them (e.g. after several games played)
+	\item \red both applications handle invalid network messages; they disconnect the other side on an error
+	\begin{itemize}
+		\item random data not conforming to the protocol (e.g. from \texttt{/dev/urandom})
+		\item messages that conform to the protocol format but contain obviously invalid data (e.g. moving a piece to square -1)
+		\item messages in a wrong state of the game (e.g. a move when the player is not in the game / not on turn, etc.)
+		\item messages with inputs that are invalid according to the rules of the game (e.g. chess -- a diagonal move of a rook)
+		\item \blue the applications may contain a counter of invalid messages and disconnect not right after the first invalid message, but e.g. after three
+	\end{itemize}
+	\item \blue both applications have some form of record (log)
+	\begin{itemize}
+		\item information about the states of players, games, possibly error messages, etc. is recorded
+	\end{itemize}
+\end{itemize}
+
+\head{Server:}
+
+\begin{itemize}
+	\item \red the server is able to serve several game rooms in parallel, without them affecting each other (both in terms of the game and e.g. synchronization)
+	\item \blue the number of rooms (limit) can be set when starting the server, or in some configuration file
+	\item \blue the total limit of players (in games and in the lobby together) is bounded; it can also be set when starting the server or by configuration
+	\item \orange likewise, the IP address and port on which the server will listen can be set (parameter or configuration file; not hardcoded)
+\end{itemize}
+
+\head{Client:}
+
+\begin{itemize}
+	\item \red the client implements a graphical user interface (Swing, JavaFX, Unity, or another one according to the possibilities of the chosen language and environment) (not a console)
+	\item \orange the client allows entering the address (IP or hostname) and port for connecting to the server
+	\item \orange the user interface does not depend on the response of the other side -- it does not hang e.g. while connecting to the server or sending a message / waiting for a reply
+	\item \red the player and the client are uniquely identified by a nickname (collisions are not handled)
+	\begin{itemize}
+		\item {[optional]} if you want, you can also implement a simple registration (nickname + password) to resolve collisions
+	\end{itemize}
+	\item \red all user inputs are checked for invalid values
+	\begin{itemize}
+		\item the same applies e.g. to checking moves in the game (e.g. chess, so that a rook cannot move diagonally, etc.)
+	\end{itemize}
+	\item \orange the client always shows the current state of the game -- the current game board, the nicknames of the other players, who is on turn, whether some player is unavailable, etc.
+	\item \orange the client visibly informs about the unavailability of the server -- at the start of the game, in the lobby, in the game
+	\item \orange the client visibly informs about the unavailability of an opponent -- in the game
+\end{itemize}
+
+\head{The documentation contains:}
+
+\begin{itemize}
+	\item a basic short description of the game, in the variant you decided to implement
+	\item a description of the protocol sufficient to implement an alternative client/server:
+	\begin{itemize}
+		\item message format
+		\item transferred structures, data types
+		\item meaning of the transferred data and codes
+		\item restrictions of input values and data validation (restriction of the value, etc.)
+		\item sequence of messages, e.g. in the form of a state diagram
+		\item error states and their reporting (when, what they mean)
+	\end{itemize}
+	\item a description of the implementation of the client and the server (programmer's documentation)
+	\begin{itemize}
+		\item decomposition into modules/classes
+		\item layering of the application
+		\item libraries used, versions of the environment (Java), etc.
+		\item method of parallelization (select, threads, processes)
+	\end{itemize}
+	\item requirements for building, starting and running the application (Java version, gcc, ...)
+	\item build procedure
+	\item conclusion, evaluation of the achieved results
+\end{itemize}
+
+\head{Interim submissions during the semester for bonus points:}
+
+\begin{enumerate}[label=\arabic*), leftmargin=12mm, itemsep=1pt, topsep=2pt]
+	\item (approx. week 5) protocol description -- state diagram and transferred messages (format, etc.)
+	\item (approx. week 9) server skeleton, optionally also the client -- connecting, elementary exchange of messages, e.g. listing the rooms and the possibility to create a new one
+	\item (approx. week 12) coping of the server/client with invalid states, handling outages
+\end{enumerate}
+
+\head{Final submission:}
+
+\begin{itemize}
+	\item at least 15 points must be obtained, at most 30 points can be obtained
+	\item the full number of points can be obtained until the deadline set by the tutor (usually mid-January); after that, 1 point is deducted from the total evaluation of the work for every day of delay (including Saturdays and Sundays)
+	\item the submission must take place by the end of January at the latest (final deadline)
+	\item the student demonstrates the functionality of the solution on a PC in the UC-326 laboratory
+	\item the server runs on one PC with GNU/Linux, the client on one PC with GNU/Linux and on another PC with MS Windows
+	\item before the submission the student prepares the environment so that the demonstration goes smoothly -- verifies that both applications build successfully in both environments and that they can be started and connected
+	\begin{itemize}
+		\item the laboratory is available to you if there is no teaching, exam or other event in it at the moment
+	\end{itemize}
+	\item the course of the submission will certainly include (run by the student):
+	\begin{itemize}
+		\item building the client and the server
+		\item starting with various parameters
+		\item playing one whole game without outages (their simulation) and without invalid data
+		\item the ability to react to outages (both applications; according to the assignment)
+		\item the ability to cope with invalid data (both applications; according to the assignment)
+		\item verification of the demands on system resources
+	\end{itemize}
+\end{itemize}
+
+\head{Useful commands, tips and tricks:}
+
+\begin{itemize}
+	\item a server that listens on 127.0.0.1:10000 and produces random data:
+	\begin{itemize}
+		\item \texttt{cat /dev/urandom | nc -l 127.0.0.1 -p 10000}
+	\end{itemize}
+	\item a client that connects to 127.0.0.1:10000 and produces random data:
+	\begin{itemize}
+		\item \texttt{cat /dev/urandom | nc 127.0.0.1 10000}
+	\end{itemize}
+	\item simulating an outage of the client/server (only remotely):
+	\begin{itemize}
+		\item DROP style (discards packets):
+		\begin{itemize}
+			\item \texttt{iptables -A INPUT -p tcp -{}-dport 10000 -j DROP}
+		\end{itemize}
+		\item REJECT style (rejects packets and replies with an appropriate ICMP message):
+		\begin{itemize}
+			\item \texttt{iptables -A INPUT -p tcp -{}-dport 10000 -j REJECT}
+		\end{itemize}
+		\item removing the rules -- replace \texttt{-A} with \texttt{-D}
+	\end{itemize}
+	\item it is advisable (not mandatory) to check whether the server leaks some memory (valgrind)
+	\begin{itemize}
+		\item to have line numbers displayed, compile (gcc, clang) with the \texttt{-g} switch
+		\item by fixing the errors that valgrind reports, you can significantly reduce the risk of ``random'' crashes and errors at the time of submission
+	\end{itemize}
+	\item do not install additional versions of Java and libraries into your home -- there is a risk of exhausting your disk space in AFS; instead, on Linux use e.g. the local folder \texttt{/tmp}
+	\item if the server crashes in the target environment (Linux) and it is not clear where, also compile it with the \texttt{-g} switch and before starting it use the command \texttt{ulimit -c unlimited} (or instead of \texttt{unlimited} use some reasonably large amount of memory)
+	\begin{itemize}
+		\item after the crash a file named \texttt{core} is generated -- it can be analysed with the gdb tool, e.g. \texttt{gdb -c core my-server} (assuming that the compiled server binary is named \texttt{my-server})
+		\item in gdb you can print the current nesting (here at the time of the crash) with the command \texttt{bt} (``backtrace'')
+		\item alternatively you can start the server directly inside GDB (\texttt{gdb my-server}, command \texttt{r})
+		\item more detailed documentation of the GDB tool and its usage is for example here: \url{http://sourceware.org/gdb/current/onlinedocs/gdb/}
+	\end{itemize}
+\end{itemize}
+
+\end{document}
