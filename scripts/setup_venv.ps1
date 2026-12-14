@@ -1,11 +1,15 @@
+# Prepares a virtual environment with Python 3.10 using uv.
+# Usage: setup_venv.ps1 <venv directory> [requirements file]
+param(
+    [Parameter(Mandatory = $true)][string]$VenvDir,
+    [string]$Requirements = ''
+)
+
 $ErrorActionPreference = 'Stop'
 
 $PythonVersion = '3.10'
-$VenvDir = '.venv'
 $VenvPy = "$VenvDir\Scripts\python.exe"
 $VersionCheck = 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'
-
-Set-Location (Join-Path $PSScriptRoot '..')
 
 # Run a program quietly and return whether it succeeded
 function Test-Run([string]$exe, [string[]]$arguments) {
@@ -20,7 +24,7 @@ function Test-Run([string]$exe, [string[]]$arguments) {
 # Run uv and stop the script if it fails
 function Invoke-Uv([string[]]$arguments) {
     & uv @arguments
-    if ($LASTEXITCODE -ne 0) { throw "setup_dev: uv $arguments failed" }
+    if ($LASTEXITCODE -ne 0) { throw "setup_venv: uv $arguments failed" }
 }
 
 # Add uv to PATH
@@ -31,7 +35,7 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     Write-Host 'Installing uv...'
     powershell -NoProfile -ExecutionPolicy Bypass -Command 'irm https://astral.sh/uv/install.ps1 | iex'
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
-        throw 'setup_dev: uv installation failed'
+        throw 'setup_venv: uv installation failed'
     }
 }
 
@@ -54,8 +58,9 @@ if (-not (Test-Path $VenvDir)) {
 }
 
 # Install dependencies
-Write-Host 'Installing dependencies...'
-Invoke-Uv @('pip', 'install', '--python', $VenvPy, '-r', 'tests/requirements.txt')
-Invoke-Uv @('pip', 'install', '--python', $VenvPy, '-r', 'app/client/requirements.txt')
+if ($Requirements -ne '') {
+    Write-Host 'Installing dependencies...'
+    Invoke-Uv @('pip', 'install', '--python', $VenvPy, '-r', $Requirements)
+}
 
-Write-Host 'Development environment ready.'
+Write-Host "Virtual environment ready: $VenvPy"
