@@ -1,0 +1,103 @@
+@startuml TCP Connection FSM for Poker
+
+' One player's view of the session. DISCONNECTED is a state of the player, not of the TCP connection.
+' Every TCP connection (also a new one after an outage) starts in CONNECTED.
+' Confirmations of requests are marks at the request (legend below), Ping/Pong are not in the graph.
+' Messages that do not change the state are internal transitions: text inside the state, no arrow.
+
+[*] --> CONNECTED : 'TCP Handshake [Client => Server]'
+
+state CONNECTED
+state LOBBY_WAITING
+state LOBBY_READY
+state DISCONNECTED
+
+LOBBY_WAITING : RoomInfoMsg [in a room] [S => C]
+LOBBY_READY : RoomInfoMsg [S => C]
+
+' Login and leaving before entering a game
+CONNECTED --> LOBBY_WAITING : 'NicknameMsg(name) [C => S] ◆'
+CONNECTED --> CONNECTED : 'ErrorMsg (invalid/taken nick) [S => C]'
+LOBBY_WAITING --> [*] : 'CorrectQuitMsg [C => S] ★'
+
+' Outage outside IN_GAME: the session ends, no waiting for a reconnect
+CONNECTED --> [*] : 'ConnectionLost'
+LOBBY_WAITING --> [*] : 'ConnectionLost (others in the room get RoomInfoMsg)'
+LOBBY_READY --> [*] : 'ConnectionLost (others in the room get RoomInfoMsg)'
+
+' Lobby: choosing and entering a room (LOBBY_WAITING has the attribute "room: none / id")
+LOBBY_WAITING --> LOBBY_WAITING : 'RoomsMsg / RoomListMsg [C => S]'
+LOBBY_WAITING --> LOBBY_WAITING : 'JoinMsg(roomId) [C => S] ★'
+LOBBY_WAITING --> LOBBY_WAITING : 'LeaveMsg [C => S] ★'
+
+' Readiness (outside IN_GAME, the game is not running yet)
+LOBBY_WAITING --> LOBBY_READY : 'ReadyMsg [C => S] ★'
+LOBBY_READY --> LOBBY_WAITING : 'ReadyCancelMsg [C => S] ★'
+
+' Set of states from which the player can drop out (ConnectionLost) or leave (ForcedQuit)
+state IN_GAME {
+    state HAND_WAITING
+    state HAND_DECISION
+    state HAND_FOLDED
+    state HAND_FINISH : Showdown = TRUE/FALSE
+    state GAME_LOST
+    state GAME_WON
+
+    HAND_WAITING : PlayerActionMsg, BoardMsg [S => C]
+    HAND_WAITING : YourTurnMsg [nick != you] [S => C]
+    HAND_FOLDED : PlayerActionMsg, BoardMsg [S => C]
+    HAND_FOLDED : YourTurnMsg [nick != you] [S => C]
+    GAME_LOST : PlayerActionMsg, BoardMsg, YourTurnMsg [S => C]
+    GAME_LOST : HandEndMsg, NewHandMsg (spectator) [S => C]
+
+    HAND_WAITING --> HAND_DECISION : 'YourTurnMsg [nick == you] [S => C]'
+    HAND_DECISION --> HAND_WAITING : 'ActionMsg(Check/Call/Raise) [C => S] ★'
+    HAND_DECISION --> HAND_DECISION : 'ActionErrorMsg [S => C]'
+    HAND_DECISION --> HAND_FOLDED : 'ActionMsg(Fold) [C => S] ★'
+    HAND_DECISION --> HAND_FOLDED : 'Timeout 30 s (auto FOLD)'
+    HAND_DECISION --> HAND_WAITING : 'Timeout 30 s (auto CHECK, if possible)'
+    HAND_FOLDED --> HAND_FINISH : 'HandEndMsg [S => C]'
+    HAND_WAITING --> HAND_FINISH : 'HandEndMsg [S => C]'
+    HAND_DECISION --> HAND_FINISH : 'HandEndMsg [the others left] [S => C]'
+    HAND_FINISH --> HAND_WAITING : 'NewHandMsg [S => C]'
+    HAND_FINISH --> GAME_LOST : 'BustedMsg [the game goes on without you] [S => C]'
+    HAND_FINISH --> GAME_LOST : 'GameEndMsg [winner != you] [S => C]'
+    HAND_FINISH --> GAME_WON : 'GameEndMsg [winner == you] [S => C]'
+}
+
+' Start of the game: the player is always in HAND_WAITING, only YourTurnMsg moves it to HAND_DECISION
+LOBBY_READY --> HAND_WAITING : 'GameStartMsg [If all ready] [S => C]'
+
+GAME_LOST --> LOBBY_WAITING : 'GameEndedMsg [S => C]'
+GAME_WON --> LOBBY_WAITING : 'GameEndedMsg [S => C]'
+
+' Leaving a running game (the player stays logged in and returns to the lobby without a room)
+IN_GAME --> LOBBY_WAITING : 'ForcedQuitMsg [C => S] ★'
+
+' Connection outage and return to the original sub-state
+IN_GAME --> DISCONNECTED : 'ConnectionLost (others get DisconnectMsg)'
+DISCONNECTED --> CONNECTED : 'New TCP connection [the client reconnects by itself]'
+CONNECTED --> IN_GAME[H] : 'ReconnectMsg(nick) [C => S] / StateMsg [S => C] (others get ReconnectedMsg)'
+CONNECTED --> CONNECTED : 'ErrorMsg (nothing to reconnect) [S => C]'
+DISCONNECTED --> [*] : 'ReconnectTimeout 60 s (others get PlayerRemovedMsg) or end of the game'
+
+note right of IN_GAME
+  In all sub-states of IN_GAME (no state change):
+  DisconnectMsg, ReconnectedMsg,
+  PlayerRemovedMsg [S => C]
+end note
+
+note right of DISCONNECTED
+  An outage outside IN_GAME has no recovery:
+  the player logs in again (NicknameMsg).
+end note
+
+legend bottom left
+  ★  the server confirms the request with AckMsg [S => C]
+  ◆  the server confirms the request with NicknameOkMsg [S => C]
+  The transition happens only after the confirmation. On an error ErrorMsg comes instead and the state does not change.
+  Text inside a state: the message may come in this state, the state does not change.
+  PingMsg / PongMsg (connection check) apply in all states and are not in the graph.
+endlegend
+
+@enduml

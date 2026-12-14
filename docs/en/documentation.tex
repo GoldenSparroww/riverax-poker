@@ -1,0 +1,1758 @@
+\documentclass[10pt, a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{csquotes}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+
+\usepackage{float}
+\usepackage{caption}
+\usepackage{nameref}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+\usepackage[
+left=30mm,
+right=30mm,
+top=40mm,
+bottom=30mm,
+]{geometry}
+\usepackage{todonotes}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{microtype}
+
+% In the monospaced font "--" and "<<" must not merge into one character
+\DisableLigatures{encoding=*, family=tt*}
+
+% Chapters without the large "Chapter N" heading
+\titleformat{\chapter}{\normalfont\huge\bfseries}{\thechapter}{1em}{}
+\titlespacing*{\chapter}{0pt}{0pt}{20pt}
+
+% Code (non-ASCII characters and arrows must be listed in literate, listings with pdflatex cannot handle UTF-8)
+\lstset{
+	basicstyle=\ttfamily\footnotesize,
+	columns=fullflexible,
+	keepspaces=true,
+	frame=single,
+	framerule=0.3pt,
+	rulecolor=\color{gray},
+	xleftmargin=2mm,
+	xrightmargin=2mm,
+	showstringspaces=false,
+	breaklines=true,
+	literate=
+		{á}{{\'{a}}}1 {é}{{\'{e}}}1 {í}{{\'{\i}}}1 {ó}{{\'{o}}}1 {ú}{{\'{u}}}1 {ů}{{\r{u}}}1 {ý}{{\'{y}}}1 {č}{{\v{c}}}1 {ď}{{\v{d}}}1 {ě}{{\v{e}}}1
+		{ň}{{\v{n}}}1 {ř}{{\v{r}}}1 {š}{{\v{s}}}1 {ť}{{\v{t}}}1 {ž}{{\v{z}}}1 {Á}{{\'{A}}}1 {É}{{\'{E}}}1 {Í}{{\'{I}}}1 {Ó}{{\'{O}}}1 {Ú}{{\'{U}}}1
+		{Ů}{{\r{U}}}1 {Ý}{{\'{Y}}}1 {Č}{{\v{C}}}1 {Ď}{{\v{D}}}1 {Ě}{{\v{E}}}1 {Ň}{{\v{N}}}1 {Ř}{{\v{R}}}1 {Š}{{\v{S}}}1 {Ť}{{\v{T}}}1 {Ž}{{\v{Z}}}1
+		{→}{{$\rightarrow$}}2 {←}{{$\leftarrow$}}2 {≥}{{$\geq$}}1 {–}{{--}}1,
+}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}} % underscores inside are not escaped
+
+% Tables
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.2}
+\newenvironment{tabulka}{\par\nopagebreak\medskip\noindent\footnotesize\ignorespaces}{\unskip\par\medskip}
+
+% Row of the message table: name, direction, arguments, meaning, example
+\newcommand{\zprava}[5]{%
+	\code{#1} & #2 & #3 & #4 \\*
+	& \multicolumn{3}{l@{}}{\scriptsize\color{gray!60!black}\code{#5}} \\ \midrule}
+
+\setlist{itemsep=3pt, parsep=0pt, topsep=4pt}
+
+\begin{document}
+	\sloppy % long names in \code{} would otherwise overflow the margin
+
+	\pagenumbering{arabic}
+	\thispagestyle{empty}
+
+	\begin{titlepage}
+		\centering
+
+		{\Large KIV/UPS -- Introduction to Computer Networks} \\[0.5cm]
+		{\Large Semester project} \\[2.5cm]
+
+		{\huge \bfseries Riverax Poker: No-Limit Texas Hold'em} \\[0.3cm]
+		{\Large Multiplayer card game} \\[0cm]
+
+		\vfill
+
+		\begin{flushleft} \small
+			Name: Jan Kopačka \\
+			Student ID: A24B0346P  \\
+			Email: jankop@students.zcu.cz \\
+			Date: \today
+		\end{flushleft}
+
+	\end{titlepage}
+
+	\setcounter{page}{2}
+
+	\tableofcontents
+	\newpage
+
+	\chapter{Introduction}
+
+	Riverax Poker is a networked multiplayer card game. It consists of a server and a graphical client, which communicate with each other using their own text protocol over TCP.
+
+	\section{Assignment}
+
+	The assignment is a networked multiplayer game with a client--server architecture (1:N). The main requirements:
+
+	\begin{itemize}
+		\item server in C/C++, client in a higher-level programming language with a graphical interface,
+		\item text protocol without encryption, every request gets a reaction, nothing except pings is sent while idle,
+		\item no libraries for network communication and serialization, only BSD sockets and the standard library,
+		\item a lobby with rooms, several games running at once, players return to the lobby after a game ends,
+		\item recovery after an outage: a short one is handled by the client automatically, after a long one the player is removed from the game,
+		\item both applications are resistant to invalid data.
+	\end{itemize}
+
+	\section{Solution}
+
+	\begin{itemize}
+		\item \textbf{Server:} C language (C11 and POSIX), Linux only. A single thread, all connections are served by a loop around \code{poll()}.
+		\item \textbf{Client:} Python 3.10 or newer, standard library only, graphical interface in \code{tkinter}. Runs on Linux and Windows.
+	\end{itemize}
+
+	\section{Description of the game}
+
+	The implemented variant is No-Limit Texas Hold'em for 2 to 9 players. Everyone starts with the same number of chips, which is set by the room. The blinds do not increase during the game.
+
+	The game consists of individual deals (\emph{hands}). A player gets two own cards and five community cards (the \emph{board}) are laid out gradually: the flop (3 cards), the turn (1) and the river (1). Before the flop and after each lay-out there is a betting round in which a player can fold (\code{FOLD}), wait (\code{CHECK}), match (\code{CALL}) or raise (\code{RAISE}). The size of a raise is limited only by the player's stack. Betting the whole stack is called all-in.
+
+	A hand is won by the player who remains as the only one who has not folded, or by the player with the best five-card combination out of the seven available cards (\emph{showdown}). A player without chips is busted and watches the game as a spectator. The game ends when a single player with chips remains.
+
+	\chapter{Directory overview}
+
+	\begin{lstlisting}
+dokumentace.pdf
+README.md               short guide to running the applications
+server_src/
+    Makefile
+    rooms.conf          sample room configuration
+    src/
+        main.c          start, signals, module initialization
+        arg/            command line arguments
+        config/         constants, default values, room file
+        net/            sockets, poll() loop, message line format
+        session/        state machine, message dispatching, players
+        lobby/          rooms
+        game/           course of the game, betting, pots
+        engine/         cards, deck, hand evaluation
+        log/            logging to the console and a file
+        helper/         time, number conversion
+        debug/          debug modes of the engine
+client_src/
+    Makefile
+    setup_dev.sh        environment setup on Linux (called by Makefile)
+    setup_dev.ps1       environment setup on Windows (called by Makefile)
+    main.py             arguments, log, starting the window
+    gui.py              window and screens
+    session.py          client state, requests, connection recovery
+    game_model.py       table data
+    connection.py       TCP connection and network thread
+    protocol.py         building, checking and converting messages
+\end{lstlisting}
+
+	\section{Building and running the server}
+
+	Requirements: Linux, GNU Make and the gcc compiler with C11 support (developed with gcc 13.3). The server uses no libraries other than the C standard library and POSIX.
+
+	\begin{lstlisting}
+cd server_src
+make
+./riverax_server
+\end{lstlisting}
+
+	All parameters are optional:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{42mm}LP{20mm}@{}}
+			\toprule
+			Parameter & Meaning & Default \\
+			\midrule
+			\code{--ip4 ADDR} & IPv4 address the server listens on & \code{0.0.0.0} \\
+			\code{--port N} & TCP port & 10000 \\
+			\code{--max-players N} & total limit of connected players, at most 1024 & 72 \\
+			\code{--rooms-file FILE} & file with rooms (section \ref{sec:mistnosti}) & built-in \\
+			\code{--log-file FILE} & also write the log to a file & console only \\
+			\code{--ping-interval S}, \code{--silence-timeout S}, \code{--turn-timeout S}, \code{--reconnect-timeout S}, \code{--hand-pause S} & timers in seconds (section \ref{sec:casy}) & 5, 15, 30, 60, 3 \\
+			\code{--seed N} & repeatable card shuffling & random \\
+			\code{--check-config} & check the configuration and exit & \\
+			\code{--help} & print the help including the debug modes & \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	The server is stopped with the \code{SIGINT} (Ctrl+C) or \code{SIGTERM} signal.
+
+	\section{Setting up and running the client}
+
+	The client is not compiled. \code{make} only prepares the virtual environment \code{.venv} with Python 3.10. It uses the \code{uv} tool for that, which it downloads to the home directory if needed, so the first setup may require an internet connection. Administrator rights are not needed.
+
+	\begin{lstlisting}
+cd client_src
+make
+./.venv/bin/python main.py              # Linux
+./.venv/Scripts/python.exe main.py      # Windows
+\end{lstlisting}
+
+	Windows needs GNU Make and PowerShell. The optional parameters \code{--host}, \code{--port} and \code{--nick} prefill the login screen, \code{--log-file} sets the log file (the default is \code{client_<pid>.log}).
+
+	\chapter{Architecture}
+
+	The server is the only authority. It holds the state of all players, rooms and games, checks every request and announces the result to the clients. The clients do not communicate with each other directly.
+
+	\begin{figure}[H]
+		\centering
+		\includegraphics{figures/server_clients.pdf}
+		\caption{Server and clients}
+	\end{figure}
+
+	\begin{itemize}
+		\item \textbf{The client asks, the server decides.} The client does not change its state when it sends a request, but only after the server confirms it.
+		\item \textbf{The server announces changes by itself.} The moves of others, new cards or outages come as notifications, the client does not ask for them.
+		\item \textbf{Every client sees only its own data.} The server sends the cards of others only at the showdown.
+		\item \textbf{A player is identified by the nickname.} After an outage the new TCP connection is assigned to the running game by it.
+		\item \textbf{Rooms are independent.} Each has its own game and timers. No handler blocks, so the rooms do not affect each other, even though they run in a single thread.
+	\end{itemize}
+
+	\chapter{Protocol}
+
+	A text protocol over TCP. One message is one line. Figure \ref{fig:sekvence} shows the usual course from login to the end of a hand.
+
+	\begin{figure}[H]
+		\centering
+		\includegraphics{figures/sequence.pdf}
+		\caption{Usual course of communication from the view of one player}
+		\label{fig:sekvence}
+	\end{figure}
+
+	\section{Message format}
+
+	\begin{lstlisting}
+PKR;MessageName;arg1;arg2;...\n
+
+PKR;YourTurnMsg;honza;10;40;30\n
+ |       |        |    |  |  |
+ |       |        +----+--+--+-- arguments separated by ;
+ |       +---------------------- message name
+ +------------------------------ fixed prefix
+\end{lstlisting}
+
+	\begin{itemize}
+		\item A message ends with the first \verb|\n|. The receiver removes the \verb|\r| character before it. One \code{recv()} may return part of a line as well as several lines, so the receiver assembles the lines from the byte stream.
+		\item Arguments are separated by \code{;}, list items by \code{,} and parts of an item by \code{:}.
+		\item The encoding is ASCII, the printable characters \code{0x20}--\code{0x7E} are allowed. Names are case-sensitive.
+		\item The line length including \verb|\n| is at most 512 characters from the client and 4096 characters from the server.
+		\item The number of arguments is fixed, the only exception is \code{ActionMsg}. An empty argument is allowed only where it is stated explicitly.
+		\item The separators do not occur in the data, so escaping is not needed. The client does not send free text and the error texts are created by the server.
+	\end{itemize}
+
+	\section{Data types}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{18mm}L@{}}
+			\toprule
+			Type & Definition \\
+			\midrule
+			\code{nick} & 3--16 characters \code{[A-Za-z0-9_]}, case-sensitive, identifies the player \\
+			\code{uint} & non-negative integer in decimal, without a sign and without leading zeros (except \code{0}), at most 9 digits \\
+			\code{roomId} & \code{uint}, 1 to the number of rooms of the server \\
+			\code{card} & 2 characters: rank \code{2}--\code{9}, \code{T}, \code{J}, \code{Q}, \code{K}, \code{A} and suit \code{S}, \code{H}, \code{D}, \code{C} (e.g. \code{AS}, \code{TH}) \\
+			\code{cards} & list of \code{card} separated by a comma (e.g. \code{AS,KD}) \\
+			\code{bool} & \code{0} / \code{1} \\
+			\code{action} & \code{FOLD}, \code{CHECK}, \code{CALL}, \code{RAISE}; in \code{PlayerActionMsg} also \code{SB}, \code{BB} \\
+			\code{status} & seat status of the player at the table in the current hand: \code{ACTIVE} (plays), \code{FOLDED} (folded), \code{ALLIN} (bet everything, does not act, competes for the pot), \code{DISC} (disconnected, overrides the previous value), \code{OUT} (busted or left) \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\section{Message overview}
+
+	The \emph{Dir.} column:
+
+	\begin{itemize}
+		\item \textbf{C} -- client to the server,
+		\item \textbf{S} -- server to one client,
+		\item \textbf{S*} -- server to everyone in the room or game,
+		\item \textbf{S*--} -- server to everyone in the game except the player the message is about.
+	\end{itemize}
+
+	Below every message there is a complete example (without the trailing \verb|\n|).
+
+	{\footnotesize
+	\begin{longtable}{@{}P{30mm}P{8mm}P{40mm}P{58mm}@{}}
+		\toprule
+		Message & Dir. & Arguments & Meaning \\
+		\midrule
+		\endhead
+		\bottomrule
+		\endlastfoot
+		\multicolumn{4}{@{}l}{\textbf{Client requests}} \\* \midrule
+		\zprava{NicknameMsg}{C}{\code{nick}}{login; reply \code{NicknameOkMsg}}{PKR;NicknameMsg;honza}
+		\zprava{ReconnectMsg}{C}{\code{nick}}{return to the game after an outage; reply \code{StateMsg}}{PKR;ReconnectMsg;honza}
+		\zprava{RoomsMsg}{C}{--}{request for the list of rooms; reply \code{RoomListMsg}}{PKR;RoomsMsg}
+		\zprava{JoinMsg}{C}{\code{roomId}}{entering a room, the player must not be in another one; reply \code{AckMsg}}{PKR;JoinMsg;1}
+		\zprava{LeaveMsg}{C}{--}{leaving the room; reply \code{AckMsg}}{PKR;LeaveMsg}
+		\zprava{ReadyMsg}{C}{--}{ready to play, the player must be in a room; reply \code{AckMsg}}{PKR;ReadyMsg}
+		\zprava{ReadyCancelMsg}{C}{--}{cancelling the readiness; reply \code{AckMsg}}{PKR;ReadyCancelMsg}
+		\zprava{ActionMsg}{C}{\code{action}[;\code{amount}]}{move; \code{amount} (\code{uint}) is mandatory with \code{RAISE} and must not be present otherwise; reply \code{AckMsg} or \code{ActionErrorMsg}}{PKR;ActionMsg;RAISE;60}
+		\zprava{ForcedQuitMsg}{C}{--}{leaving a running game to the lobby; reply \code{AckMsg}}{PKR;ForcedQuitMsg}
+		\zprava{CorrectQuitMsg}{C}{--}{logout from the lobby, the player leaves the room if needed; reply \code{AckMsg}, then the server closes the connection}{PKR;CorrectQuitMsg}
+		\zprava{PongMsg}{C}{--}{reply to \code{PingMsg}}{PKR;PongMsg}
+		\multicolumn{4}{@{}l}{\textbf{Server replies}} \\* \midrule
+		\zprava{AckMsg}{S}{--}{confirmation of a request}{PKR;AckMsg}
+		\zprava{ErrorMsg}{S}{\code{code};\code{text}}{refusal of a request, codes in section \ref{sec:chyby}; the text is in English and is only for display}{PKR;ErrorMsg;3;nickname taken}
+		\zprava{ActionErrorMsg}{S}{\code{text}}{the move breaks the rules, the player stays on turn}{PKR;ActionErrorMsg;raise is below the minimum}
+		\zprava{NicknameOkMsg}{S}{--}{login succeeded, the player is in the lobby}{PKR;NicknameOkMsg}
+		\zprava{RoomListMsg}{S}{\code{id:players:max:state:}\newline\code{buyin:sb:bb,...}}{list of rooms; the state is \code{WAIT} or \code{GAME}, the other items are \code{uint}}{PKR;RoomListMsg;1:0:6:WAIT:2000:10:20,2:4:4:GAME:5000:25:50}
+		\zprava{StateMsg}{S}{\code{roomId;sb;bb;dealer;}\newline\code{onTurn;pot;board;}\newline\code{cards;players}}{full state of the game after \code{ReconnectMsg}; \code{players} = \code{nick:stack:bet:status,...}; \code{onTurn}, \code{board} and, for a busted player, \code{cards} may be empty}{PKR;StateMsg;1;10;20;honza;petr;80;;7C,2H;honza:1940:60:ACTIVE,petr:1980:20:ACTIVE}
+		\multicolumn{4}{@{}l}{\textbf{Server notifications}} \\* \midrule
+		\zprava{RoomInfoMsg}{S*}{\code{roomId;nick:ready,...}}{occupancy of the room after every change; \code{ready} is \code{bool}}{PKR;RoomInfoMsg;1;honza:1,petr:0}
+		\zprava{GameStartMsg}{S*}{\code{dealer;nick:stack,...;}\newline\code{cards}}{start of the game and of the first hand; players in seat order, stacks before the blinds; \code{cards} are the recipient's own cards}{PKR;GameStartMsg;honza;honza:2000,petr:2000;AS,KD}
+		\zprava{NewHandMsg}{S*}{\code{dealer;nick:stack,...;}\newline\code{cards}}{next hand; arguments as in \code{GameStartMsg}, busted players have stack 0 and empty \code{cards}}{PKR;NewHandMsg;petr;honza:2020,petr:1980;QH,QD}
+		\zprava{YourTurnMsg}{S*}{\code{nick;toCall;minRaise;}\newline\code{timeout}}{who is on turn; \code{timeout} in seconds}{PKR;YourTurnMsg;honza;10;40;30}
+		\zprava{PlayerActionMsg}{S*}{\code{nick;action;amount;}\newline\code{stack;pot}}{a move or blind that happened, including moves after the time expired}{PKR;PlayerActionMsg;honza;RAISE;60;1940;80}
+		\zprava{BoardMsg}{S*}{\code{cards}}{the whole board after a betting round ends (3, 4 or 5 cards)}{PKR;BoardMsg;AS,KD,9C}
+		\zprava{HandEndMsg}{S*}{\code{showdown;wins;}\newline\code{shown}}{end of the hand; \code{showdown} is \code{bool}, \code{wins} = \code{nick:chips,...}, \code{shown} = \code{nick:ASKD,...} (empty without a showdown)}{PKR;HandEndMsg;1;honza:80;honza:ASKD,petr:7C2H}
+		\zprava{BustedMsg}{S}{--}{the recipient lost all chips, the game goes on without them}{PKR;BustedMsg}
+		\zprava{GameEndMsg}{S*}{\code{nick}}{end of the game and its winner}{PKR;GameEndMsg;honza}
+		\zprava{GameEndedMsg}{S*}{--}{the players are returned to the lobby, without a room}{PKR;GameEndedMsg}
+		\zprava{DisconnectMsg}{S*--}{\code{nick}}{the player is temporarily unavailable}{PKR;DisconnectMsg;petr}
+		\zprava{ReconnectedMsg}{S*--}{\code{nick}}{the player is back}{PKR;ReconnectedMsg;petr}
+		\zprava{PlayerRemovedMsg}{S*--}{\code{nick}}{the player left or did not return in time, removed from the game}{PKR;PlayerRemovedMsg;petr}
+		\code{PingMsg} & S & -- & connection check, reply \code{PongMsg} \\*
+		& \multicolumn{3}{l@{}}{\scriptsize\color{gray!60!black}\code{PKR;PingMsg}} \\
+	\end{longtable}}
+
+	\subsection*{Numeric arguments}
+
+	\begin{itemize}
+		\item \code{amount} -- the player's total bet in the current betting round after the move (``raise to''), not the increment. For \code{FOLD} and \code{CHECK} in \code{PlayerActionMsg} it is the player's bet in the round so far.
+		\item \code{toCall} -- how many chips the player is short of matching.
+		\item \code{minRaise} -- the smallest allowed \code{amount} for \code{RAISE}. The largest is the player's bet in the round + their stack (all-in).
+		\item \code{stack} -- the chips the player has left after the move.
+		\item \code{bet} -- the player's bet in the current betting round.
+		\item \code{pot} -- all chips bet in the hand including the current round.
+		\item \code{chips} -- chips won including the returned unmatched bet. Players with zero are not listed.
+	\end{itemize}
+
+	\section{State machine}
+
+	Figure \ref{fig:automat} shows the session from the view of one player.
+
+	\begin{figure}[p]
+		\centering
+		\includegraphics[angle=90, width=\textwidth, height=0.94\textheight, keepaspectratio]{state_machine.pdf}
+		\caption{States and messages from the view of one player}
+		\label{fig:automat}
+	\end{figure}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{31mm}LP{45mm}@{}}
+			\toprule
+			State & Description & Allowed requests \\
+			\midrule
+			\code{CONNECTED} & established TCP connection without a logged-in player & \code{NicknameMsg}, \code{ReconnectMsg} \\
+			\code{LOBBY_WAITING} & logged-in player, in a room or outside of it & \code{RoomsMsg}, \code{JoinMsg}, \code{LeaveMsg}, \code{ReadyMsg}, \code{CorrectQuitMsg} \\
+			\code{LOBBY_READY} & in a room, ready, waiting for the others & \code{ReadyCancelMsg} \\
+			\midrule
+			\multicolumn{3}{@{}l}{\code{IN_GAME} (all sub-states also allow \code{ForcedQuitMsg})} \\
+			\midrule
+			\code{HAND_WAITING} & plays, but is not on turn, or is all-in & \\
+			\code{HAND_DECISION} & is on turn & \code{ActionMsg} \\
+			\code{HAND_FOLDED} & folded, waits for the end of the hand & \\
+			\code{HAND_FINISH} & the hand ended, pause before the next one & \\
+			\code{GAME_LOST} & busted player (spectator), or a lost game & \\
+			\code{GAME_WON} & won game, waits for \code{GameEndedMsg} & \\
+			\midrule
+			\code{DISCONNECTED} & player in a game without a TCP connection, the server keeps their seat & -- \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Not apparent from the diagram:
+
+	\begin{itemize}
+		\item \textbf{The room is not a state.} In \code{LOBBY_WAITING} the player either is in a room or is not. \code{JoinMsg} is valid only outside a room, \code{LeaveMsg} and \code{ReadyMsg} only in one.
+		\item \textbf{The course of the hand is not a state of the player.} Preflop, flop, turn and river are controlled by the server for the whole table.
+		\item \textbf{Start of a hand.} \code{GameStartMsg} and \code{NewHandMsg} are followed by two \code{PlayerActionMsg} with the blinds and then \code{YourTurnMsg}.
+		\item \textbf{Own move.} The player gets both \code{AckMsg} and \code{PlayerActionMsg}. The client changes the stack and the pot only according to the latter, the same as for the moves of others.
+		\item \textbf{Everyone all-in.} The remaining \code{BoardMsg} come one after another without \code{YourTurnMsg}.
+		\item \textbf{End of a hand and of the game.} \code{HandEndMsg} always comes, even without a showdown. After the pause either \code{NewHandMsg}, or \code{GameEndMsg} and \code{GameEndedMsg} follow. If all players with chips leave during the pause, there is no winner and the spectators get only \code{GameEndedMsg}.
+		\item \textbf{Busting.} \code{BustedMsg} is sent only when the game goes on. A spectator keeps getting all messages of the table.
+		\item \textbf{Return after an outage.} The client determines the \code{IN_GAME} sub-state after \code{StateMsg} from the seat status of its own seat (the \code{status} field in the player list) and from \code{pot}: seat status \code{OUT} $\rightarrow$ \code{GAME_LOST}, otherwise \code{pot} = 0 $\rightarrow$ \code{HAND_FINISH}, seat status \code{FOLDED} $\rightarrow$ \code{HAND_FOLDED}, other seat statuses $\rightarrow$ \code{HAND_WAITING}. If the player is on turn, \code{YourTurnMsg} comes as well.
+		\item \textbf{Order.} Replies come in the order of the requests (TCP). A notification may come between a request and its reply.
+	\end{itemize}
+
+	\section{Errors and invalid data}
+	\label{sec:chyby}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{9mm}LP{62mm}@{}}
+			\toprule
+			Code & Meaning & Text \\
+			\midrule
+			1 & unknown name, wrong number or type of arguments & \code{invalid message format} \\
+			2 & the message is not allowed in the current state & \code{message not allowed in this state} \\
+			3 & invalid or taken nickname & \code{invalid nickname}, \code{nickname taken} \\
+			4 & the room does not exist, is full, or a game is running in it & \code{room not found}, \code{room is full}, \code{game already running} \\
+			5 & the server is full, the connection is closed immediately & \code{server is full} \\
+			6 & nothing to reconnect, the player is not \code{DISCONNECTED} & \code{nothing to reconnect} \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}LP{62mm}@{}}
+			\toprule
+			Situation & Server reaction \\
+			\midrule
+			the line does not start with \code{PKR;}, is too long, or contains a forbidden character & immediate disconnection without a reply \\
+			invalid format, message in the wrong state, invalid value & \code{ErrorMsg} 1, 2, 3, 4 or 6, counted \\
+			a move against the rules (e.g. \code{RAISE} below \code{minRaise}) & \code{ActionErrorMsg}, counted, the player stays on turn \\
+			third counted error in a row & the reply is sent and the connection is closed \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	The counter belongs to the connection and every valid message except \code{PongMsg} resets it. The client checks the messages of the server the same way: foreign data mean immediate disconnection, and so does the third invalid message in a row.
+
+	\section{Rooms}
+	\label{sec:mistnosti}
+
+	The rooms are created when the server starts and do not change at run time, only their occupancy and state change. Without further configuration the server uses a built-in set:
+
+	\begin{tabulka}
+		\begin{tabular}{@{}rrrr@{}}
+			\toprule
+			Room & Starting stack & Max. players & SB / BB \\
+			\midrule
+			1 & 1000 & 2 & 5 / 10 \\
+			2 & 1000 & 4 & 5 / 10 \\
+			3 & 2000 & 6 & 10 / 20 \\
+			4 & 5000 & 4 & 25 / 50 \\
+			5 & 10000 & 9 & 50 / 100 \\
+			\bottomrule
+		\end{tabular}
+	\end{tabulka}
+
+	A custom set can be passed in a file with the \code{--rooms-file} parameter. One line is one room in the format \texttt{buy\_in max\_players sb bb}. Blank lines and lines starting with \texttt{\#} are skipped.
+
+	\begin{lstlisting}
+# buy_in max_players sb bb
+2000 6 10 20
+5000 4 25 50
+\end{lstlisting}
+
+	Limits: 1--8 rooms, 2--9 players, SB 1--500, BB 2--1000, SB $<$ BB and \code{buy_in} is exactly 100 $\times$ BB. With an invalid file the server does not start and prints the reason.
+
+	\section{Important times and constants}
+	\label{sec:casy}
+
+	Server timers, the default values can be changed by parameters:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{30mm}P{14mm}P{32mm}L@{}}
+			\toprule
+			Timer & Default & Where in the code & Meaning \\
+			\midrule
+			ping interval & 5 s & \code{handle_other} & how often the server sends \code{PingMsg}, so the client has something to reply to \\
+			silence timeout & 15 s & \code{handle_other} & how long the client may be completely silent (not even \code{PongMsg}) before the server decides the connection is dead \\
+			reconnect timeout & 60 s & \code{session_on_tick} & how long the server keeps the seat of a disconnected player in a game \\
+			turn timeout & 30 s & \code{give_turn}, \code{game_on_tick} & time for a move, then an automatic \code{CHECK} or \code{FOLD} \\
+			hand pause & 3 s & \code{end_hand}, \code{game_on_tick} & pause after \code{HandEndMsg}, so the client has time to show the result \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	The silence timeout is not defined as three times the ping interval, that is just how the default values come out. The server only checks that it is greater than the ping interval, otherwise the client would not have time to reply.
+
+	Other constants:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{52mm}P{18mm}L@{}}
+			\toprule
+			Constant & Value & Meaning \\
+			\midrule
+			\code{NET_MAX_IN_MSG} & 512 B & longest line from the client \\
+			\code{NET_MAX_OUT_MSG} & 4096 B & longest line from the server \\
+			\code{NET_OUT_BUF_SIZE} & 64 KiB & unsent output of one connection, when it fills up the connection is closed \\
+			\code{MAX_INVALID_MSGS} & 3 & invalid messages in a row until disconnection \\
+			\code{MAX_ROOMS} & 8 & highest number of rooms \\
+			\code{DEFAULT_MAX_PLAYERS_TOTAL} & 72 & connection limit, 8 rooms of 9 players \\
+			\midrule
+			\code{CONNECT_TIMEOUT_S} (client) & 5 s & waiting for the connection to be established \\
+			\code{DEFAULT_SILENCE_TIMEOUT_S} (client) & 15 s & silence of the server after which the connection is considered lost \\
+			\code{RECOVERY_TIMEOUT_S} (client) & 60 s & how long the client restores the connection by itself \\
+			\code{RECOVERY_ATTEMPT_PAUSE_S} (client) & 2 s & pause between attempts \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\section{Connection and outages}
+
+	An outage has two consecutive phases:
+
+	\begin{itemize}
+		\item \textbf{Detecting the outage} (silence timeout) answers the question whether the connection is alive. It applies to every connection, also in the lobby. A closed or reset TCP connection is detected immediately.
+		\item \textbf{Waiting for the return} (reconnect timeout) determines how long the player has to come back. It starts only when the outage is detected and applies only in a game.
+	\end{itemize}
+
+	Example: a player's network cable is pulled out in the middle of a game.
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{16mm}L@{}}
+			\toprule
+			Time & What happens \\
+			\midrule
+			0 s & the cable is pulled out, the server knows nothing (no FIN comes) \\
+			5, 10 s & \code{PingMsg} without a reply \\
+			$\sim$15 s & silence timeout: the server closes the connection, the player is \code{DISCONNECTED}, the others get \code{DisconnectMsg}, the reconnect timeout starts \\
+			15--75 s & the seat waits, the client can return with \code{ReconnectMsg} \\
+			$\sim$75 s & reconnect timeout: the others get \code{PlayerRemovedMsg}, the nickname is freed \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	If the player closes the application instead, a FIN comes. The silence timeout does not apply, the outage is detected immediately and the reconnect timeout runs from 0 to 60 s.
+
+	\begin{itemize}
+		\item \textbf{Outside a game} the loss of the connection ends the session: the player leaves the room and the nickname is freed. The client logs in again with \code{NicknameMsg}.
+		\item \textbf{In a game} the client establishes a new TCP connection and sends \code{ReconnectMsg}. The server replies with \code{StateMsg} and sends \code{ReconnectedMsg} to the others.
+		\item If the server has not detected the outage yet, it replies \code{ErrorMsg} 6. The client repeats the attempt, each time with a new connection.
+		\item Every valid message counts as activity for the server, not only \code{PongMsg}.
+		\item After 60 s of unsuccessful attempts the client ends up on the login screen with a prompt to connect manually.
+	\end{itemize}
+
+	\chapter{Decisions about the game rules}
+
+	Rules and behaviour that neither the protocol nor the diagram determine.
+
+	\section*{Room and start of the game}
+	\begin{itemize}
+		\item The game starts when there are at least 2 players in the room and all of them are \code{LOBBY_READY}.
+		\item A room with a running game cannot be entered.
+		\item Everyone starts with the room's \code{buy_in}, the blinds do not rise.
+		\item The seat order is the order of joining the room. The first dealer is the player who joined first.
+		\item The dealer moves around the seats and skips busted players.
+		\item After the game ends everyone is in \code{LOBBY_WAITING} without a room and the room is free.
+	\end{itemize}
+
+	\section*{Dealing and order of moves}
+	\begin{itemize}
+		\item The deck is shuffled again before every hand. Cards are dealt one at a time, starting with the player left of the dealer. No cards are burned.
+		\item Three or more players: the small blind is the first player left of the dealer, the big blind the next one. Before the flop the player after the big blind starts, in the other rounds the first player after the dealer.
+		\item Two players (heads-up): the dealer is also the small blind and acts first before the flop, after the flop the big blind acts first.
+	\end{itemize}
+
+	\section*{Betting}
+	\begin{itemize}
+		\item \code{FOLD} is always allowed, even when \code{CHECK} would be possible.
+		\item \code{CHECK} is allowed only when \code{toCall} = 0, \code{CALL} only when \code{toCall} $>$ 0. \code{CALL} with a stack smaller than \code{toCall} is an all-in.
+		\item \code{minRaise} is the highest bet in the round + the size of the last raise (at least the big blind).
+		\item \code{RAISE} must be at least \code{minRaise} and at most the player's bet + stack. A smaller one is valid only as an all-in that exceeds the current bet.
+		\item An all-in smaller than \code{minRaise} does not reopen the betting for players who have already acted. They may only \code{CALL} or \code{FOLD}, their \code{RAISE} gets \code{ActionErrorMsg}. \code{YourTurnMsg} does not express this ban.
+		\item If a player cannot pay the whole blind, they go all-in with what they have. The others still match the whole big blind.
+		\item When the time for a move expires, the server performs \code{CHECK} if possible, otherwise \code{FOLD}. A player is not removed from the game for inactivity.
+	\end{itemize}
+
+	\section*{End of a hand and of the game}
+	\begin{itemize}
+		\item If a single non-folded player remains, they take the pot without a showdown.
+		\item All-in bets of different sizes create side pots. Each pot is won by the best combination among the non-folded players who contributed to it.
+		\item On a tie the pot is split evenly, the indivisible remainder goes to the first winner to the left of the dealer.
+		\item The unmatched part of the highest bet is returned to the player who bet it.
+		\item A player without chips is busted after the pause (\code{BustedMsg}) and becomes a spectator. They can leave with \code{ForcedQuitMsg}.
+		\item The game ends when a single player with chips remains, whether because of busting, leaving or outages.
+	\end{itemize}
+
+	\section*{Leaving and outages}
+	\begin{itemize}
+		\item \code{ForcedQuitMsg}: the player's cards are folded, the chips already bet stay in the pot and the remaining stack is lost. The player is in the lobby without a room.
+		\item A disconnected player stays in the game and is dealt cards. If they are not on turn, the game goes on.
+		\item If it is the disconnected player's turn, the game waits. The turn timer does not run, only the reconnect timeout measured from the outage decides.
+		\item If a player disconnects while on turn, the turn timer stops. After returning they get the full time again.
+		\item If the time for a move expires before the server detects the outage, the usual automatic move happens.
+		\item After the reconnect timeout expires the player is removed the same way as with \code{ForcedQuitMsg} and their session ends. They do not become a spectator.
+		\item If a disconnected player loses all chips, they are busted. If they return in time, they are a spectator.
+		\item If the game ends while the player is disconnected, their session ends.
+	\end{itemize}
+
+	\section*{Server}
+	\begin{itemize}
+		\item The player limit counts from accepting the connection, including players not logged in. Over the limit the server replies \code{ErrorMsg} 5 and closes the connection.
+		\item Disconnected players do not count towards the limit. When the server is full a return may therefore be refused temporarily and the client tries again.
+		\item \code{NicknameMsg} with the nickname of a disconnected player gets \code{ErrorMsg} 3, recovery is possible only with \code{ReconnectMsg}.
+		\item Connecting, disconnecting, joining a room, start and end of a game, moves, errors and invalid data are logged.
+	\end{itemize}
+
+	\chapter{Architectural decisions}
+
+	\section{Server}
+
+	\subsection{Modules as layers}
+
+	The server is divided into layers and each handles one thing. A layer knows only what it needs, the rest is hidden from it behind a few functions.
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{20mm}LP{45mm}@{}}
+			\toprule
+			Layer & What it knows & What it does not know \\
+			\midrule
+			\code{net} & sockets, bytes, lines, the \code{PKR;} prefix, allowed characters, ping and silence & what a message means \\
+			\code{session} & which messages exist, how many arguments they have, in which state they are allowed, the error counter, who is logged in and who is disconnected & sockets, buffers, poker rules \\
+			\code{lobby} & rooms, their occupancy and the readiness of players & sockets, course of the game \\
+			\code{game} & course of the game, who is on turn, bets, pots, game timers & sockets, line format \\
+			\code{engine} & cards, deck, strength of a combination & players, bets, network \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\begin{figure}[H]
+		\centering
+		\includegraphics{figures/server_layers.pdf}
+		\caption{Server layers and the functions through which they call each other}
+	\end{figure}
+
+	\code{session} is connected to the network layer only at a few points:
+
+	\begin{itemize}
+		\item \code{session_on_msg(c, msg)} -- a whole message arrived,
+		\item \code{session_on_close(c)} -- the connection ended,
+		\item \code{session_on_tick(now)} and \code{session_next_deadline_ms()} -- timed events (section \ref{sec:udalosti}).
+	\end{itemize}
+
+	In the opposite direction \code{session} sends only through \code{net_to_send_buf} and closes only through \code{net_set_preclosing_flag}. It never touches a socket itself. The \code{lobby} and \code{game} modules send messages through \code{session_send}, so all they know about the connection is that it exists. The network layer knows nothing about poker and does not change when a new game event is added.
+
+	Each of the modules \code{session}, \code{lobby} and \code{game} has its own \code{handlers.c} with the functions that handle its messages. The other files of the module contain logic independent of which message triggered it.
+
+	The helper modules \code{config}, \code{arg}, \code{log}, \code{helper} and \code{debug} stand outside the layers.
+
+	\subsection{Network loop}
+
+	The server runs in a single thread. All connections are served by one loop in \code{net_run}, one pass of which looks like this:
+
+	\begin{enumerate}
+		\item the \code{pfds} array for \code{poll()} is built,
+		\item \code{poll()} waits for an event or for the nearest timer,
+		\item every connection with an event is read (\code{conn_read}) and written (\code{conn_send}),
+		\item new connections are accepted (\code{accept_all}),
+		\item \code{handle_other} handles silence, finishes closing and sends pings,
+		\item \code{session_on_tick} handles the expired timers of players and games.
+	\end{enumerate}
+
+	Data are never sent directly from a message handler. The message is written into the output buffer of the connection and sent when \code{poll()} reports that writing is possible. A slow client therefore does not hold up the others. If its buffer fills up, the connection is closed.
+
+	\subsubsection{Why connections are both in \texttt{g\_conns} and in \texttt{pfds}}
+
+	They are not duplicates but two structures with different purposes:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{28mm}LL@{}}
+			\toprule
+			& \code{g_conns} & \code{pfds} \\
+			\midrule
+			What it is & storage of connections & input and output of \code{poll()} \\
+			Contents & everything about the client: socket, address, ID, input and output buffer, state, time of last activity & only the socket, what to wait for (\code{events}) and what happened (\code{revents}) \\
+			How long an entry lives & the whole lifetime of the connection & one pass of the loop, then it is built again \\
+			Holes & yes, free slots after disconnected clients & no \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\code{g_conns} is never rearranged. Every connection has a fixed slot for its whole lifetime, closing only switches the slot to \code{CONN_FREE} and a new client gets the first free one. \code{poll()}, however, needs a contiguous array of \code{struct pollfd} with only the active connections. The mapping back is provided by \code{pfd_to_conn}:
+
+	\begin{lstlisting}
+g_conns:      [0] OPEN    [1] FREE   [2] FREE   [3] CLOSING   [4] OPEN
+pfds:         [0] listen  [1] i=0    [2] i=3    [3] i=4
+pfd_to_conn:              1 → 0      2 → 3      3 → 4
+\end{lstlisting}
+
+	\begin{lstlisting}[language=C]
+for (int i = 0; i < g_conn_cap; i++) {
+    const conn_t *const c = &g_conns[i];
+
+    if (c->state == CONN_FREE) continue;
+
+    pfds[nfds].fd = c->fd;
+    pfds[nfds].events = (short)(
+        (c->state == CONN_OPEN ? POLLIN : 0) | (c->out_len > 0 ? POLLOUT : 0)
+    );
+    pfd_to_conn[nfds] = i;
+    nfds++;
+}
+\end{lstlisting}
+
+	The array is built again in every pass, because anything can change between passes: a client is added, another one closes, a state or \code{out_len} changes. Maintaining \code{pfds} continuously would require changes in all these places. Going through the default 72 slots costs a negligible amount.
+
+	\subsubsection{When \texttt{POLLIN} and \texttt{POLLOUT} appear}
+
+	\code{revents} can contain only what was asked for in \code{events}, plus \code{POLLHUP}, \code{POLLERR} and \code{POLLNVAL}, which the kernel always reports.
+
+	\begin{itemize}
+		\item \code{POLLIN}: the kernel's receive buffer has data for \code{recv()}. It is also reported on FIN, when \code{recv()} returns 0. On the listening socket it means a new connection is waiting for \code{accept()}.
+		\item \code{POLLOUT}: the kernel's send buffer has space, so \code{send()} will accept something. That is true almost all the time, so the server asks for it only when it has something to send. Otherwise \code{poll()} would keep returning over and over.
+	\end{itemize}
+
+	\subsubsection{Connection states}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{26mm}LP{42mm}P{13mm}P{15mm}@{}}
+			\toprule
+			State & Meaning & When it occurs & Input is read & Output is sent \\
+			\midrule
+			\code{CONN_FREE} & unused slot, no socket & at the start (\code{calloc} zeroes the memory and \code{CONN_FREE} is 0) and after \code{net_close} & no & no \\
+			\code{CONN_OPEN} & ordinary connection & after \code{accept_all} & yes & yes \\
+			\code{CONN_CLOSING} & the connection is ending: input is ignored, the rest of the output is sent, then the socket is closed & \code{net_set_preclosing_flag}: third invalid message, logout, overflowing output buffer & no & yes, while there is any \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\begin{lstlisting}
+FREE --accept_all--> OPEN --net_set_preclosing_flag--> CLOSING
+  ^                   |                                   |
+  +---- net_close ----+------------ net_close ------------+
+     (FIN, socket error,           (out_len == 0,
+      foreign data, silence)        socket error, silence)
+\end{lstlisting}
+
+	\code{CONN_CLOSING} does not always mean a client error. It is also used after \code{CorrectQuitMsg}, so the client gets \code{AckMsg} before the connection is closed. When the buffer overflows, the pending output is dropped and the connection is closed without sending. Closing after FIN, a socket error or foreign data does not go through \code{CONN_CLOSING}, \code{net_close} is called directly.
+
+	All three states can therefore occur when sending in the loop:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{26mm}LL@{}}
+			\toprule
+			State & When & What happens \\
+			\midrule
+			\code{CONN_OPEN} & ordinary replies and pings waiting in the buffer & they are sent normally \\
+			\code{CONN_CLOSING} & \code{session} marked the connection for closing & the rest is sent, \code{handle_other} closes it later \\
+			\code{CONN_FREE} & \code{conn_read} closed the connection right away & it is skipped, the \code{!= CONN_FREE} check protects against \code{send()} on a closed socket \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\subsubsection{Closing a connection step by step}
+
+	The scenario of the third invalid message. The connection is not closed inside \code{conn_read}, but later in the loop.
+
+	\begin{enumerate}
+		\item \code{session_reject} writes \code{ErrorMsg} into the output buffer and only then sets \code{CONN_CLOSING}. The order matters, \code{net_to_send_buf} accepts data only in the \code{CONN_OPEN} state.
+		\item \code{conn_read} ends. The other lines in the buffer are no longer processed and the rest of the input is dropped.
+		\item \code{conn_send} is usually not called in this pass. \code{revents} comes from before the reading, when the output was empty and \code{POLLOUT} was not asked for.
+		\item \code{handle_other} does not close the connection, because \code{out_len > 0}.
+		\item In the next pass the connection has only \code{POLLOUT} in \code{events}. \code{poll()} returns immediately and \code{conn_send} sends \code{ErrorMsg}.
+		\item \code{handle_other} finds \code{CONN_CLOSING} and \code{out_len == 0} and calls \code{net_close}. It closes the socket, frees the slot and announces the end of the connection through \code{session_on_close}.
+	\end{enumerate}
+
+	If something was already waiting in the output buffer before \code{poll()}, everything including \code{ErrorMsg} is sent immediately and the connection is closed in the same pass.
+
+	The deferred closing has one more reason. \code{net_to_send_buf} is also called from loops that send a message to all players of a room. Closing immediately would remove a player from the array that is just being iterated over.
+
+	\subsection{Timed events}
+	\label{sec:udalosti}
+
+	The server must do some things even without data from the clients: send pings, disconnect silent clients, end a turn, start the next hand or remove a player who did not return. It uses no extra thread or system timer for that. \code{poll()} has two jobs at once:
+
+	\begin{enumerate}
+		\item it waits for the network: data arrive, a client disconnects, writing is possible,
+		\item its timeout determines when the loop wakes up at the latest, even when nothing happens on the network.
+	\end{enumerate}
+
+	After waking up it does not matter what caused it. The loop always serves the network and then checks the timers. An automatic move or a new hand thus happens in the same thread and the same loop as message handling, only it was triggered by time instead of a message. The messages produced in the process are stored in the output buffers and sent in the next pass.
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{32mm}LL@{}}
+			\toprule
+			Timer & Where it is watched & What happens when it expires \\
+			\midrule
+			ping (\code{ping_interval}) & \code{handle_other}, one shared \code{next_ping_ms} & \code{PingMsg} is sent to all connections \\
+			silence (\code{silence_timeout}) & \code{handle_other}, \code{last_activity_ms} of every connection & the connection is closed, then \code{session_on_close} \\
+			turn (\code{turn_timeout}) & \code{game_on_tick}, \code{deadline_ms} in \code{PHASE_BETTING} & automatic \code{CHECK} if possible, otherwise \code{FOLD} \\
+			pause between hands (\code{hand_pause}) & \code{game_on_tick}, \code{deadline_ms} in \code{PHASE_PAUSE} & \code{end_pause}: busting, a new hand, or the end of the game \\
+			player return (\code{reconnect_timeout}) & \code{session_on_tick}, \code{reconnect_deadline_ms} of every disconnected player & the player is removed from the game (\code{PlayerRemovedMsg}) and logged out \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\begin{lstlisting}
+net.c               session.c                       game.c, player.c
+
+poll_timeout()   →  session_next_deadline_ms()   →  game_next_event_deadline_ms()
+                                                    player_next_deadline_ms()
+                    when should something happen first? (0 = nothing)
+
+end of the pass  →  session_on_tick(now)         →  player_find_expired(now)
+                                                    game_on_tick(now)
+                    what has expired, do it
+\end{lstlisting}
+
+	The game only writes into \code{deadline_ms} when it wants to be served. \code{poll_timeout} picks the nearest of all deadlines and \code{session_on_tick} is called in every pass. When nothing has expired, it does nothing.
+
+	A timeout computed from the deadlines is not needed for correctness, \code{poll()} waits at most \code{POLL_MAX_WAIT_MS} (1 s) and the timers would be checked anyway. The event could, however, come up to a second late, this way it happens practically immediately.
+
+	The timers go through \code{session}, so that \code{net} does not depend on \code{game}. Ping has one shared timer for all connections, because its exact moment does not matter and there is no need to track it for every connection separately.
+
+	\subsubsection{Pausing the game while waiting for a player}
+
+	The value \code{deadline_ms = 0} means that the game is not waiting for any time and \code{game_on_tick} skips it. It is used when a disconnected player is on turn:
+
+	\begin{enumerate}
+		\item The player on turn loses the connection, or the turn comes to a disconnected player. \code{deadline_ms} is set to 0, so an automatic move cannot happen.
+		\item Only the player's \code{reconnect_deadline_ms} runs, set when the outage was detected.
+		\item If the player returns, \code{give_turn} sets a new full turn time.
+		\item If they do not return, \code{game_remove_player} removes them and the game goes on with the next player, or ends.
+	\end{enumerate}
+
+	The game can therefore stand still for at most the rest of the reconnect timeout. The time for a move and the time for a return never add up. Other rooms are not affected.
+
+	\subsection{Message validation}
+
+	Validation happens in three layers, from coarse to fine:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{24mm}P{36mm}LP{34mm}@{}}
+			\toprule
+			Layer & Where & What it checks & On error \\
+			\midrule
+			1. line format & \code{msg_check} (\code{net}) & printable ASCII, the \code{PKR;} prefix, the length is watched by \code{conn_read} & immediate disconnection \\
+			2. dispatcher & \code{session_on_msg} & known name, number of arguments, state (coarsely) & \code{ErrorMsg}, counted up to 3 \\
+			3. handler & \code{def->handle}, e.g. \code{lobby_handle_join} & argument values, fine state conditions, game rules & \code{ErrorMsg} or \code{ActionErrorMsg}, counted up to 3 \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	The first layer decides whether the other side speaks this protocol at all. It also checks an incomplete beginning of a line, so it detects random data before a \verb|\n| arrives. The second and third layers already work with a message that gets a reply.
+
+	\subsubsection{Dispatcher}
+
+	All client messages are described by one table, \code{g_msg_defs}: name, number of arguments, allowed states and a pointer to the handler. It replaces a \code{switch} over message names and adding a message means adding a row.
+
+	\begin{lstlisting}[language=C]
+{ MSG_NICKNAME,     1, 1, STATE_BIT(ST_CONNECTED),      session_handle_nickname },
+{ MSG_JOIN,         1, 1, STATE_BIT(ST_LOBBY_WAITING),  lobby_handle_join },
+{ MSG_ACTION,       1, 2, STATE_BIT(ST_HAND_DECISION),  game_handle_action },
+{ MSG_FORCED_QUIT,  0, 0, IN_GAME_STATES,               game_handle_forced_quit },
+\end{lstlisting}
+
+	Order of the checks in \code{session_on_msg}:
+
+	\begin{lstlisting}[language=C]
+msg_split + find_msg_def          // known name?           → ERR_FORMAT
+n - 1 < min_args || > max_args    // number of arguments?  → ERR_FORMAT
+def->allowed & STATE_BIT(...)     // allowed state?        → ERR_STATE
+def->handle(c, fields + 1)        // handler, the state is already verified
+\end{lstlisting}
+
+	The protocol does not specify what takes precedence when a message has wrong arguments and also came in the wrong state. The chosen order is name, arguments, state. \code{ErrorMsg} 2 thus comes only for a message that has the right shape.
+
+	\subsubsection{Handler}
+
+	The states of the automaton are coarse. \code{LOBBY_WAITING} means ``logged in, not ready'', whether the player is in a room or outside of it. The rest is therefore checked by the handler, for example for \code{PKR;JoinMsg;2}:
+
+	\begin{lstlisting}[language=C]
+if (msg_parse_uint(args[0], &id) != 0)       // is "2" a valid uint?   → ERR_FORMAT
+if (p->room != NULL)                         // already in a room?     → ERR_STATE
+if (r == NULL)                               // does the room exist?   → ERR_ROOM
+if (r->status == ROOM_GAME)                  // no game running in it? → ERR_ROOM
+if (r->player_count >= r->cfg.max_players)   // is it not full?        → ERR_ROOM
+\end{lstlisting}
+
+	The order of the checks matches the dispatcher (format, state, value), so the same error always gets the same code. Some handlers check nothing. The dispatcher lets \code{lobby_handle_ready_cancel} through only in \code{LOBBY_READY} and that state can be reached only through \code{ReadyMsg}, which requires a room.
+
+	\subsubsection{After returning from the handler}
+
+	\begin{lstlisting}[language=C]
+if (def->handle(c, fields + 1) != 0)
+    return;                              // refused: nothing else happens
+c->last_activity_ms = time_now_ms();     // valid message = activity
+if (def->handle != session_handle_pong)
+    c->invalid_count = 0;                // a valid message resets the error counter
+\end{lstlisting}
+
+	\begin{itemize}
+		\item A refused message does not refresh \code{last_activity_ms}. Only valid communication counts as activity.
+		\item \code{PongMsg} does not reset the error counter. Otherwise the client could send ``error, error, pong, error, error, pong'' and never reach three.
+	\end{itemize}
+
+	\subsection{The automaton belongs to the player, not to the connection}
+
+	Every client has its own instance of the automaton and the server holds as many of them as there are connected clients:
+
+	\begin{itemize}
+		\item \textbf{The rules of the automaton} exist only once and are shared by everyone: the \code{g_msg_defs} table (what is allowed in which state) and the handlers (what a transition does).
+		\item \textbf{The current state} is separate for everyone: \code{player->state} tells where in the diagram a particular player is.
+	\end{itemize}
+
+	A connection and a player are not the same thing. A connection (\code{conn_t}) is one TCP connection, a player (\code{player_t}) is a logged-in session with a nickname. Outside a game they end together, but in a game the player survives an outage and a new connection is attached to them. A connection without a player has only the first step of the diagram, \code{CONNECTED}.
+
+	\code{DISCONNECTED} is not a separate state value in the code. It is a player without a connection (\code{conn == NULL}) and \code{state} keeps the sub-state the player will return to. The server keeps updating it during the disconnection, so the return requires no state restoration on the server side.
+
+	\subsubsection{Two different states of a player in a game}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{34mm}P{33mm}P{35mm}L@{}}
+			\toprule
+			What & Where in the code & Values & What for \\
+			\midrule
+			seat status (\code{seat_t.status}) & \code{game.h}, \code{seat_status_t} & \code{SEAT_ACTIVE}, \code{SEAT_FOLDED}, \code{SEAT_ALLIN}, \code{SEAT_OUT} & game logic: who is dealt cards, who acts, who plays for the pot \\
+			automaton state (\code{player_t.state}) & \code{session.h}, \code{sess_state_t} & \code{ST_HAND_WAITING}, ..., \code{ST_GAME_LOST} & dispatcher: which messages the player may send \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\code{OUT} is a seat status: the player is busted and is not dealt cards. \code{GAME_LOST} is an automaton state: the player is a spectator and may send only \code{PongMsg} and \code{ForcedQuitMsg}. When a player is busted, both are set at the same time. The course of the hand (the round, who is on turn) is not a state of the player, but a state of the game shared by the whole table (\code{game_t}).
+
+	\subsection{Confirmation without resending}
+
+	The application has no mechanism of its own that would send a message again when a confirmation is missing. TCP is below the protocol:
+
+	\begin{itemize}
+		\item \textbf{The connection is alive:} TCP delivers the message and resends a lost packet by itself. Repeating at the application level would arrive as a duplicate.
+		\item \textbf{The connection is dead:} repeating over the same connection does not help, the second message would not arrive either.
+	\end{itemize}
+
+	A reply is therefore missing for only two reasons and both are covered:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{42mm}L@{}}
+			\toprule
+			Reason & What happens \\
+			\midrule
+			the connection is dead (cable, Wi-Fi, crashed client) & silence timeout, \code{DISCONNECTED}, the client reconnects with \code{ReconnectMsg} and \code{StateMsg} gives it back the whole current state. Lost messages therefore do not matter. Outside a game the client logs in again \\
+			the other side is alive but does not reply correctly (client bug) & the server does not wait forever: a move has \code{turn_timeout} (automatic \code{CHECK} or \code{FOLD}) and invalid messages have the counter (the third one means disconnection) \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Instead of two recovery mechanisms there is only one. Resending would also need message numbering and handling of duplicates.
+
+	The prompt to move is handled the same way. The reply to \code{YourTurnMsg} is \code{ActionMsg}, the protocol has no separate receipt confirmation. When no move comes, the server makes it itself after \code{turn_timeout}.
+
+	\subsection{Return of a player to the game}
+
+	The protocol left two situations open. The $\checkmark$ mark denotes the chosen option.
+
+	\textbf{Whom to send \code{YourTurnMsg} after the return of a player who is on turn.} The turn timer was stopped and the player gets the full time again.
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{34mm}L@{}}
+			\toprule
+			Option & Consequence \\
+			\midrule
+			everyone $\checkmark$ & goes through \code{give_turn} like any other turn. The others know that the timer runs again and their countdown is right \\
+			only the returning player & the others would not know about the timer restart and would show the wrong time \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	The resulting order of messages is \code{StateMsg} (only to the returning player), \code{ReconnectedMsg} (to the others) and \code{YourTurnMsg} (to everyone).
+
+	\textbf{What to do with a disconnected player who loses all chips in the meantime.}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{34mm}L@{}}
+			\toprule
+			Option & Consequence \\
+			\midrule
+			stays, can return $\checkmark$ & gets the seat status \code{OUT} like every busted player, only \code{BustedMsg} does not reach them, because they have no connection. When they return in time, \code{StateMsg} shows them with the seat status \code{OUT}, so they are a spectator. When they do not return, they are removed after the reconnect timeout \\
+			remove immediately & a busted and at the same time disconnected player would be removed right away and the nickname would be freed. Nobody would wait for a return \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	The game waits for a disconnected player only when they are on turn. They can therefore lose their chips without a single move of their own if they are all-in:
+
+	\begin{itemize}
+		\item they disconnect only after betting everything, the board is dealt to the end and the player loses,
+		\item they disconnect in the pause with a small stack and in the next hand the blind, which is paid automatically, puts them all-in.
+	\end{itemize}
+
+	\section{Client}
+
+	The client is divided into modules similarly to the server. The dependencies go in one direction, \code{session.py} knows nothing about the window.
+
+	\begin{lstlisting}
+main.py → gui.py → session.py → connection.py → protocol.py
+                                → game_model.py
+\end{lstlisting}
+
+	\subsection{\texttt{protocol.py}}
+
+	Converts the byte stream to messages and messages to bytes:
+
+	\begin{lstlisting}
+recv() → bytes → ServerLineBuffer → lines → decode_server_message → ServerMessage
+\end{lstlisting}
+
+	\begin{itemize}
+		\item Every connection has its own \code{ServerLineBuffer}. After an outage a new empty one is created, so that an unfinished line from the old connection does not get into it.
+		\item One \code{recv()} can bring none, one or more complete lines, so the buffer returns a list.
+		\item The message format is described by the \code{SERVER_MESSAGE_FORMATS} table: every name has a tuple of functions, each of which checks and converts one argument. The length of the tuple is also the required number of arguments.
+		\item The shape is checked, not the meaning. Whether a player sits at the table is verified by \code{game_model.py}, and whether a message may come in the current state by \code{session.py}.
+		\item The opposite direction is handled by \code{build_client_line}.
+	\end{itemize}
+
+	\begin{lstlisting}[language=Python]
+MSG_YOUR_TURN: (decode_nick, decode_uint, decode_uint, decode_uint),
+\end{lstlisting}
+
+	\subsection{\texttt{connection.py}}
+
+	Takes care of one TCP connection: it connects, sends, receives and reports what happened. It does not deal with the meaning of messages, the only exception is \code{PingMsg}, which it answers by itself.
+
+	The \code{connect()} and \code{recv()} calls can block. If the main thread called them, the window would not respond during that time. The socket is therefore used only by a second, network thread. The threads pass data to each other through two \code{queue.Queue} queues, which are meant for use from multiple threads:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{30mm}P{42mm}P{28mm}L@{}}
+			\toprule
+			Queue & Written by & Read by & Contents \\
+			\midrule
+			\code{lines_to_send} & main thread, the network one for \code{PongMsg} & network thread & finished lines to send \\
+			\code{events} & network thread & main thread & events (\code{ConnectionEvent}) \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Kinds of events in the \code{events} queue:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{32mm}L@{}}
+			\toprule
+			Event & When it occurs \\
+			\midrule
+			\code{connected} & connecting succeeded \\
+			\code{connect_failed} & connecting failed \\
+			\code{message} & a valid message arrived \\
+			\code{invalid_message} & a line with a wrong name or arguments arrived \\
+			\code{foreign_data} & data outside the protocol arrived, the client closed the connection \\
+			\code{lost} & the established connection ended \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	The \code{ServerConnection} object is created only when connecting, and again on every recovery attempt. The \code{events} queue is owned by \code{session.py}, so it survives the replacement of the connection. Every event therefore carries a reference to its connection and the events of an old connection are discarded.
+
+	\subsection{\texttt{game\_model.py}}
+
+	Holds the table data seen by one player: who plays, how many chips they have, the cards, the pot and who is on turn. It is the counterpart of \code{game_t} on the server, but it does not run the game, it only records what the server announced. It can also determine which moves the player is allowed. The methods that change the data are called by \code{session.py}.
+
+	\subsection{\texttt{session.py}}
+
+	Holds the state of the client, sends requests and processes events from the network. It runs entirely in the main thread. It divides the server messages into two kinds:
+
+	\begin{itemize}
+		\item \textbf{replies to requests} (\code{AckMsg}, \code{ErrorMsg}, \code{RoomListMsg}, ...) -- must belong to a pending request,
+		\item \textbf{notifications} (\code{YourTurnMsg}, \code{BoardMsg}, ...) -- come by themselves and must be allowed in the current state.
+	\end{itemize}
+
+	Sending a request writes two records:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{30mm}LL@{}}
+			\toprule
+			& \code{pending_requests} & \code{lines_to_send} \\
+			\midrule
+			Contents & name and arguments, \code{("JoinMsg", (1,))} & finished bytes, \code{PKR;JoinMsg;1} \\
+			Read by & \code{session.py} in the main thread & network thread \\
+			When the record disappears & when the reply arrives & right when it is sent \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Sending a request does not change the state. The change is made only by the reply handler, which learns from \code{pending_requests} what the server confirmed. Until the reply arrives, another request cannot be sent.
+
+	The module also controls the login and the connection recovery. During recovery it tries a new connection every 2 s for 60 s and sends \code{ReconnectMsg} and \code{NicknameMsg}. After an outage in a game in this order, after an outage in the lobby in the opposite one.
+
+	\subsection{\texttt{gui.py} and graphics}
+
+	The whole interface is one window, \code{PokerWindow}. At the top it has an information bar, below it there is always one of three screens:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{30mm}P{44mm}L@{}}
+			\toprule
+			Screen & States & Contents \\
+			\midrule
+			\code{ConnectScreen} & \code{OFFLINE}, \code{CONNECTED} & address, port and nickname, the \emph{Connect} and \emph{Cancel} buttons \\
+			\code{LobbyScreen} & \code{LOBBY_WAITING}, \code{LOBBY_READY} & list of rooms, players of the own room and their readiness \\
+			\code{GameScreen} & \code{IN_GAME} sub-states & table of players, board, pot, own cards, move buttons and event log \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\begin{itemize}
+		\item All three screens are created at startup in the window constructor and exist until the window is closed. Only one is visible: \code{show_screen_for_state} shows the right one according to the session state (\code{pack}) and hides the previous one (\code{pack_forget}).
+		\item In the \code{DISCONNECTED} state the last screen stays visible. Its buttons are disabled and the information bar shows the recovery countdown in red with the \emph{Stop reconnecting} button. Otherwise the bar shows the last notice for the user in blue (\code{session.notice}).
+		\item The \code{__init__} of every screen creates its widgets once. The \code{refresh_from_session} method then overwrites them according to the current session data. It is called after every change.
+		\item The screens hold no game state, they only read it from \code{session} and \code{session.game}. The buttons call the \code{request_*} methods of the session. Whether a button is enabled is decided by \code{can_send_request}, so the user cannot send a request that is not allowed in the current state, nor another request while a reply is awaited.
+		\item Cards are drawn on a \code{tk.Canvas}: the rank as text, the suit as polygons and circles (\code{draw_suit}). Unicode suit characters are not used, because Tk without the Xft library (e.g. Python installed via \code{uv}) may not have a font that contains them. For the same reason the Liberation Sans font is chosen for the rank if it is present in the system.
+	\end{itemize}
+
+	\chapter{Significant implementation details}
+
+	\section{Server}
+
+	\subsection{State machine and bit masks}
+
+	A mask expresses in which states of the automaton a message is allowed. It is evaluated in a single place, in \code{session_on_msg}, before the handler is called.
+
+	\subsubsection{States are numbers}
+
+	\begin{lstlisting}[language=C]
+typedef enum {
+    ST_CONNECTED,        // 0
+    ST_LOBBY_WAITING,    // 1
+    ST_LOBBY_READY,      // 2
+    ST_HAND_WAITING,     // 3
+    ST_HAND_DECISION,    // 4
+    ST_HAND_FOLDED,      // 5
+    ST_HAND_FINISH,      // 6
+    ST_GAME_LOST,        // 7
+    ST_GAME_WON,         // 8
+    ST_COUNT             // 9 = number of states
+} sess_state_t;
+\end{lstlisting}
+
+	\subsubsection{State number as a single bit}
+
+	\begin{lstlisting}[language=C]
+#define STATE_BIT(s) (1u << (s))
+
+STATE_BIT(ST_CONNECTED)     = 1u << 0 = 0b000000001
+STATE_BIT(ST_LOBBY_WAITING) = 1u << 1 = 0b000000010
+STATE_BIT(ST_LOBBY_READY)   = 1u << 2 = 0b000000100
+\end{lstlisting}
+
+	\subsubsection{Set of allowed states}
+
+	Every message in \code{g_msg_defs} has in its \code{allowed} field the bits of the states in which it may come. Several states are combined with the \code{|} operator:
+
+	\begin{lstlisting}[language=C]
+STATE_BIT(ST_CONNECTED)                        = 0b000000001   // NicknameMsg
+STATE_BIT(ST_LOBBY_WAITING)                    = 0b000000010   // JoinMsg, ReadyMsg, ...
+IN_GAME_STATES = bits 3 to 8 combined with |   = 0b111111000   // ForcedQuitMsg
+ALL_STATES     = (1u << ST_COUNT) - 1          = 0b111111111   // PongMsg
+\end{lstlisting}
+
+	\code{ALL_STATES} relies on \code{ST_COUNT} being the number of states. \code{1u << 9} is a one in the tenth place and subtracting one leaves nine ones below it. When a state is added, the mask adjusts itself.
+
+	\subsubsection{Test}
+
+	\begin{lstlisting}[language=C]
+if ((def->allowed & STATE_BIT(conn_state(c))) == 0)   // the state bit is not in the mask
+    session_reject(c, ERR_STATE, ERR_TXT_STATE);
+\end{lstlisting}
+
+	The result of the \code{&} operation is non-zero only when the bit of the current state is in the mask. For clarity only the three lowest bits are shown:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{29mm}P{17mm}P{30mm}P{20mm}P{14mm}L@{}}
+			\toprule
+			Message & \code{allowed} & State & \code{STATE_BIT} & \code{&} & Result \\
+			\midrule
+			\code{JoinMsg} & \code{0b010} & \code{LOBBY_WAITING} & \code{0b010} & \code{0b010} & allowed \\
+			\code{JoinMsg} & \code{0b010} & \code{LOBBY_READY} & \code{0b100} & \code{0b000} & \code{ERR_STATE} \\
+			\code{NicknameMsg} & \code{0b001} & \code{LOBBY_WAITING} & \code{0b010} & \code{0b000} & \code{ERR_STATE} \\
+			\code{PongMsg} & \code{0b111} & any & & $\neq 0$ & allowed \\
+			\code{ReadyCancelMsg} & \code{0b100} & \code{LOBBY_READY} & \code{0b100} & \code{0b100} & allowed \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\subsubsection{Determining the current state}
+
+	\begin{lstlisting}[language=C]
+static sess_state_t conn_state(const conn_t *c) {
+    return c->player != NULL ? c->player->state : ST_CONNECTED;
+}
+\end{lstlisting}
+
+	The mask is evaluated for every message, also for the one before login, when the player does not exist yet. A direct \code{c->player->state} would mean dereferencing \code{NULL}:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{64mm}L@{}}
+			\toprule
+			The client sends right after connecting & What \code{c->player->state} would do \\
+			\midrule
+			\code{PKR;NicknameMsg;alice} & server crash, although it is the usual first message \\
+			\code{PKR;PongMsg} (reply to a ping before login) & server crash \\
+			\code{PKR;JoinMsg;1} (message not allowed) & server crash instead of \code{ERR_STATE} \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Behind the mask the existence of the player is guaranteed. Only logged-in players have the \code{LOBBY_*}, \code{HAND_*} and \code{GAME_*} states, so the handlers of these states use \code{c->player} without checking for \code{NULL}.
+
+	\subsection{Structure of a handler}
+
+	\begin{lstlisting}
+1. checks            on error return session_reject(...)
+2. data operations   lobby_join_room, player_add, ...
+3. state change      p->state = ... (only when the message means a transition in the automaton)
+4. replies           AckMsg / NicknameOkMsg, then notifications to the others
+5. return 0
+\end{lstlisting}
+
+	\code{session_reject} sends the error, increments the counter and returns \code{-1}, so a handler can end with the single line \code{return session_reject(...)}.
+
+	The state is changed before notifications are broadcast, because the notifications must reflect the new state. \code{lobby_handle_ready} sets \code{ST_LOBBY_READY} and only then calls \code{lobby_broadcast_room_info}, so the others see \code{nick:1} in \code{RoomInfoMsg}. In the opposite order they would get the old value.
+
+	\subsection{Links between structures}
+
+	There are two bidirectional links in the code. Both sides are always set and cleared together in one function.
+
+	\textbf{Connection and player (1:1):} \code{conn_t.player} and \code{player_t.conn}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{34mm}P{36mm}L@{}}
+			\toprule
+			Operation & Where & What is set \\
+			\midrule
+			login & \code{player_add} & \code{p->conn = c} and \code{c->player = p} \\
+			outage in a game & \code{player_disconnect} & \code{p->conn->player = NULL} and \code{p->conn = NULL}, the player stays \\
+			return & \code{player_reconnect} & \code{p->conn = c} and \code{c->player = p} \\
+			logout & \code{player_remove} & clears both sides and frees the player slot \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\textbf{Player and room (N:1):} \code{player_t.room} and \code{room_t.players[]} with \code{player_count}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{34mm}P{36mm}L@{}}
+			\toprule
+			Operation & Where & What is set \\
+			\midrule
+			join & \code{lobby_join_room} & \code{r->players[r->player_count++] = p} and \code{p->room = r} \\
+			leave & \code{lobby_drop_player} & removal from \code{r->players} with \code{memmove} and \code{p->room = NULL} \\
+			end of the game & \code{lobby_end_game} & \code{p->room = NULL} for everyone and \code{player_count = 0} \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	The seats in a game (\code{seat_t}) point to the players only in one direction. After a player leaves, the seat remains with \code{player = NULL} and the stored nickname, because the player's chips are still in the pot and the seat order must not change.
+
+	\subsection{Forward declarations and \texttt{typedef}}
+
+	The mutual links would lead to circular inclusion of headers. \code{lobby.h} needs \code{player_t} and includes \code{player.h}. If \code{player.h} included \code{lobby.h} because of the pointer to the room, a cycle would arise. The actual chain is:
+
+	\begin{lstlisting}
+lobby.h → player.h → session.h → net.h
+lobby.h → game.h
+\end{lstlisting}
+
+	A header that stands lower in the chain therefore only forward-declares the structure:
+
+	\begin{lstlisting}[language=C]
+// player.h
+struct room;  // defined by the lobby module
+
+typedef struct player {
+    ...
+    conn_t *conn;
+    struct room *room;
+} player_t;
+\end{lstlisting}
+
+	A forward declaration says that such a structure exists. That is enough for a pointer, because its size does not depend on the contents of the structure. Only a source file that includes the full definition has access to the members.
+
+	This is where the seemingly inconsistent notation of types comes from:
+
+	\begin{itemize}
+		\item \code{room_t} and \code{player_t} are used where the header with the definition is included,
+		\item \code{struct room *} and \code{struct player *} are used where the type is only forward-declared: \code{net.h}, \code{player.h} and \code{game.h}. Functions declared in \code{game.h} use the same notation in \code{game.c} as well.
+	\end{itemize}
+
+	They are the same types. \code{typedef} is just another name, which is not known before its definition, whereas \code{struct room} can be declared anywhere. The structures that are referenced by forward declarations therefore have a tag in addition to the \code{typedef} name (\code{typedef struct room { ... } room_t}).
+
+	It does not work in the opposite direction. \code{room_t} contains \code{game_t} directly, not through a pointer, so the compiler must know its size and \code{lobby.h} includes the whole \code{game.h}.
+
+	\subsection{Signal handling}
+
+	A signal goes through three steps:
+
+	\begin{enumerate}
+		\item \textbf{Generation.} Someone sends the signal (Ctrl+C, \code{kill}, the kernel).
+		\item \textbf{Pending.} The kernel notes in the process that the signal came.
+		\item \textbf{Delivery.} The kernel performs the configured action: \code{SIG_DFL} (default, here termination), \code{SIG_IGN} (discard), or it calls the handler.
+	\end{enumerate}
+
+	Blocking a signal is not the same as ignoring it. An ignored signal is discarded, a blocked one stays pending and is delivered when the blocking ends.
+
+	\begin{lstlisting}[language=C]
+static volatile sig_atomic_t g_stop = 0;
+
+static void on_stop_signal(int sig) {
+    (void)sig;
+    g_stop = 1;
+}
+
+signal(SIGPIPE, SIG_IGN);
+
+struct sigaction sa;
+memset(&sa, 0, sizeof sa);       // zero everything, mainly sa_flags = 0
+sa.sa_handler = on_stop_signal;  // what to call
+sigemptyset(&sa.sa_mask);        // block nothing extra during the handler
+sigaction(SIGINT, &sa, NULL);    // applies to Ctrl+C
+sigaction(SIGTERM, &sa, NULL);   // and to kill
+\end{lstlisting}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{26mm}LP{45mm}@{}}
+			\toprule
+			Member & What it determines & Setting \\
+			\midrule
+			\code{sa_handler} & what to do when the signal comes & call \code{on_stop_signal} \\
+			\code{sa_mask} & which other signals to block while the handler runs & none \\
+			\code{sa_flags} & what special behaviour to enable & none \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\subsubsection{Why the handler only sets a flag}
+
+	The handler interrupts the program at an arbitrary point, for example inside \code{malloc()}, which holds an internal lock. If the handler called \code{fprintf}, which may call \code{malloc()} internally, it would wait for the lock held by the interrupted code. That code, however, will not run until the handler ends, and the program hangs (deadlock).
+
+	POSIX therefore lists the functions that may be called in a handler (\emph{async-signal-safe}, \code{man 7 signal-safety}), for example \code{write()} or \code{_exit()}. \code{printf}, \code{malloc}, \code{free} and the \code{LOG_*} macros are not among them. The handler therefore only sets a variable and the actual work (logging, closing connections, freeing memory) is done by the main loop as soon as it notices the flag.
+
+	The \code{sig_atomic_t} type guarantees that writing the value is not interrupted by a signal in the middle, and \code{volatile} forces the compiler to read it from memory in every pass. This type does not deal with threads, only with the relation between the main code and a signal within one thread.
+
+	\subsubsection{Why \texttt{sa\_flags = 0}}
+
+	A local variable in C is not zeroed automatically. Without \code{memset}, \code{sa_flags} could contain random flags. Zero means the basic POSIX behaviour:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{30mm}LL@{}}
+			\toprule
+			Flag & If it were set & Because it is not set \\
+			\midrule
+			\code{SA_RESETHAND} & after the first signal the handler is removed and \code{SIG_DFL} returns & the handler stays installed permanently \\
+			\code{SA_RESTART} & the kernel restarts an interrupted blocking call (\code{recv}, \code{accept}) by itself & the interrupted call returns \code{-1} and \code{errno = EINTR}, the program learns about the interruption \\
+			\code{SA_NODEFER} & the same signal may come again during the handler and the handler runs a second time inside the first one & the same signal is blocked automatically during the handler and waits \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	The loop should learn about the signal immediately, hence \code{EINTR} instead of a restart. \code{poll()} is never restarted on Linux, for the other calls the flag would matter. \code{net.c} therefore handles \code{EINTR} everywhere.
+
+	\subsubsection{Why an empty mask}
+
+	\code{sa_mask} makes sense when two different handlers work with the same data and must not interrupt each other. Here there is one handler for both signals and it only writes \code{g_stop = 1}. If the second signal interrupted it, both would write the same value.
+
+	\code{sigemptyset} is needed even after \code{memset}. \code{sigset_t} is an opaque type and the standard guarantees only working with it through the functions \code{sigemptyset}, \code{sigaddset} and others. That zero bytes mean an empty set holds on Linux, but it is not guaranteed.
+
+	\subsubsection{\texttt{SIGPIPE} and \texttt{MSG\_NOSIGNAL}}
+
+	When the server writes to a socket whose client has already closed the connection, the kernel sends \code{SIGPIPE} to the process. The default reaction is to terminate the process, so one disconnected client would terminate the whole server.
+
+	With the \code{MSG_NOSIGNAL} flag on \code{send()} the kernel does not send the signal. \code{send()} returns \code{-1} with \code{errno = EPIPE} and the code handles it like any other error: it closes one connection and the server keeps running. \code{signal(SIGPIPE, SIG_IGN)} does the same for the whole process. Both are used, one backs up the other.
+
+	\subsection{Non-blocking sockets}
+
+	All sockets including the listening one are in \code{O_NONBLOCK} mode. For the listening one there are two reasons:
+
+	\begin{itemize}
+		\item \code{accept_all} calls \code{accept()} in a loop while there are pending connections in the queue. The last call is supposed to return \code{EAGAIN}, a blocking socket would stop the whole server on it.
+		\item Between \code{POLLIN} being reported and \code{accept()} being called, time passes during which the client can cancel the connection (RST). \code{accept()} on a blocking socket could then wait for the next client and all connected clients would be left unserved. An attacker could use this to take the server down deliberately.
+	\end{itemize}
+
+	\subsubsection{Temporary errors}
+
+	When \code{recv()}, \code{send()} or \code{accept()} returns \code{-1}, \code{errno} decides. These values do not mean a connection error and the function just returns to the loop:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{30mm}LL@{}}
+			\toprule
+			\code{errno} & Situation & Why it does not matter \\
+			\midrule
+			\code{EAGAIN} / \code{EWOULDBLOCK} & the socket is non-blocking and there is currently no data or no space in the buffer & it waits until \code{poll()} reports the next event \\
+			\code{EINTR} & the call was interrupted by a signal before anything was transferred & the call is repeated in the next pass, or the loop ends because of \code{*stop} \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\code{EAGAIN} and \code{EWOULDBLOCK} have the same value on Linux. POSIX allows them to differ, so both are tested. Any other value (\code{ECONNRESET}, \code{EPIPE}, \code{ETIMEDOUT}) means a broken connection and \code{net_close} is called.
+
+	\subsection{Building: C11, POSIX and dependencies}
+
+	\begin{lstlisting}
+CFLAGS += -Wall -Wextra -std=c11 -pedantic -g -D_POSIX_C_SOURCE=200809L -I$(SRC_DIR) -MMD -MP
+\end{lstlisting}
+
+	C11 is the C language and its basic library, POSIX is the interface of Unix systems with sockets, \code{poll()} and precisely defined signals. The \code{-std=c11} switch enables the strict standard and the headers then offer only its part. The rest is made available by \code{-D_POSIX_C_SOURCE=200809L}. On the example of \code{<signal.h>}:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}LL@{}}
+			\toprule
+			Standard C (C11) & POSIX \\
+			\midrule
+			\code{signal()}, \code{raise()}, \code{sig_atomic_t}, \code{SIG_DFL}, \code{SIG_IGN}, \code{SIGINT}, \code{SIGTERM} & \code{sigaction()}, \code{struct sigaction}, \code{sigset_t}, \code{sigemptyset()}, \code{SIGPIPE}, \code{kill()} \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\begin{itemize}
+		\item \code{-I$(SRC_DIR)} allows headers to be included with a path from the source root (\code{"net/msg.h"}) regardless of where the file is.
+		\item \code{-MMD} creates a \code{.d} file with the list of included headers for every \code{.o}. The \code{-include $(DEPS)} line loads them, so a change of a header recompiles all files that use it. The dash suppresses the error on the first build, when the \code{.d} files do not exist yet.
+		\item \code{-MP} adds empty rules for the headers, so the build does not fail after a header is deleted or renamed.
+	\end{itemize}
+
+	\subsection{Choice of numeric types}
+
+	The default type is \code{int}, even where the value would fit into a smaller or unsigned type.
+
+	\begin{itemize}
+		\item \textbf{Size.} On today's 64-bit systems \code{int} has 32 bits, so it is not as large as a register. The processor still works with it just as fast. Smaller types are converted to \code{int} in calculations anyway and saving a few bytes in a structure does not matter. \code{uint8_t} is used only by the card (\code{card_t}), which makes up whole arrays.
+		\item \textbf{Sign.} Chips are subtracted and compared (\code{toCall = high_bet - bet}). With \code{unsigned}, $3 - 5$ is a large positive number instead of $-2$ and a logic error passes silently. \code{unsigned} is therefore used only for bit operations.
+		\item \textbf{The range} is guarded by input checking, not by the type. The protocol \code{uint} has at most 9 digits, so it fits into \code{int}, and it is verified by \code{msg_parse_uint}.
+		\item \textbf{A custom \code{typedef} for \code{uint}} would ensure nothing. In C it is just another name for the same type and the compiler does not check for mix-ups. The name \code{uint} also already exists in glibc in \code{<sys/types.h>}.
+		\item \textbf{Sizes and buffer lengths} are \code{size_t}, \textbf{times} in milliseconds are \code{int64_t}. The time is monotonic, a change of the system clock does not affect the timers.
+	\end{itemize}
+
+	\subsection{Zero initialization}
+
+	Global and static variables in C are zeroed at the start. The data structures are designed so that zero means the empty state and no initialization function is needed:
+
+	\begin{itemize}
+		\item \code{g_players}: an empty nickname \code{""} means a free slot. A free slot is found by calling \code{player_find("")}.
+		\item \code{g_conns}: \code{calloc} zeroes the memory and \code{CONN_FREE} is the first value of the enumeration, i.e. 0.
+		\item \code{accept_all} zeroes the whole slot with \code{memset}, so a new connection always starts without a player and with a zero error counter.
+	\end{itemize}
+
+	\subsection{Argument processing}
+
+	The functions \code{arg_get_str_value(argc, argv, &i)} and \code{arg_get_int_value(...)} get the loop index through a pointer. They read the value after the switch and advance the index, so the main loop continues with the next switch. The check that the value is not missing is in one place.
+
+	\subsection{Room capacity}
+
+	The capacity is determined by two values and the room limit is always at most the global limit:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{45mm}P{34mm}P{16mm}L@{}}
+			\toprule
+			What & Where & Value & Meaning \\
+			\midrule
+			\code{MIN_ROOM_PLAYERS} / \code{MAX_ROOM_PLAYERS} & \code{config.h} & 2 / 9 & global range: what capacity a room in the configuration may have at all \\
+			\code{room_cfg_t.max_players} & \code{room_cfg_t} (and a copy in \code{room_t.cfg}) & e.g. 4 & capacity of a particular room \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	The arrays in \code{room_t} and \code{game_t} have the fixed size \code{MAX_ROOM_PLAYERS}, so neither rooms nor games allocate memory dynamically.
+
+	\subsection{Cards and shuffling}
+
+	A card is a pair of numbers: \code{rank} 2--14 (T = 10, J = 11, Q = 12, K = 13, A = 14) and \code{suit} 0--3. The conversion to the protocol notation is an index into the strings \code{"??23456789TJQKA"} and \code{"SHDC"}.
+
+	The deck is filled with all 52 cards in a fixed order and shuffled with the Fisher--Yates algorithm:
+
+	\begin{lstlisting}[language=C]
+for (int i = DECK_SIZE - 1; i > 0; i--) {
+    const int j = (int)(rng_next() % (uint64_t)(i + 1));
+    // swap cards[i] and cards[j]
+}
+\end{lstlisting}
+
+	In every step a random card is chosen from the cards not shuffled yet (positions 0 to $i$) and moved to position $i$, which is then done. There are 52 options for the first step, 51 for the second and so on, $52!$ equally likely orders in total with an ideal generator. The shuffle is done in place and in linear time. The inaccuracy caused by the modulo operation is at most on the order of $52 / 2^{64}$.
+
+	Random numbers come from the 64-bit SplitMix64 generator with its own implementation. The standard \code{rand()} returns different sequences on different systems, whereas here the same \code{--seed} produces the same deck on any machine. The generator is fast, has a good statistical distribution and a period of $2^{64}$. Without the \code{--seed} parameter the initial value is derived from the time and the PID and written to the log, so the run can be repeated.
+
+	\subsection{Hand evaluation}
+
+	The result of the evaluation is a single integer. A stronger combination has a larger number, an equal number means a tie.
+
+	\code{hand_score} chooses the best five of the seven cards. It goes through all numbers 0 to $2^7 - 1$ as bit masks and evaluates only those with five ones, of which there are 21. It evaluates every five with \code{score_five}:
+
+	\begin{enumerate}
+		\item \textbf{Count the ranks.} \code{rank_counts[r]} is the number of cards with rank \code{r}. At the same time \code{flush} is determined: all cards have the same suit as the first one.
+		\item \textbf{Sort by importance.} Larger groups of equal ranks first, within the same size from the highest: \code{K 7 A 7 K} $\rightarrow$ \code{K K 7 7 A}, \code{3 K 3 K 3} $\rightarrow$ \code{3 3 3 K K}. The strength is decided first by the rank of the larger group.
+		\item \textbf{Determine a straight.} If the first group has one element, all ranks are different. Because they are sorted, it is enough to check that the first minus the last is 4.
+		\item \textbf{Handle the lowest straight} A 2 3 4 5. After sorting it has the form \code{A 5 4 3 2}, it is recognized by the ace in the first and the five in the second place. It is rewritten to \code{5 4 3 2 1}, so the ace counts as 1 and the straight is the weakest.
+		\item \textbf{Determine the group sizes.} \code{first_sz} is the size of the first group, \code{second_sz} the size of the group that starts right after it.
+		\item \textbf{Determine the category} and assemble the resulting number.
+	\end{enumerate}
+
+	\subsubsection{Categories}
+
+	The sizes of the two largest groups are enough to recognize all pairs and triples:
+
+	\begin{tabulka}
+		\begin{tabular}{@{}llll@{}}
+			\toprule
+			\code{ranks_ordered} & \code{first_sz} & \code{second_sz} & Category \\
+			\midrule
+			\code{9 9 9 9 2} & 4 & 1 & four of a kind \\
+			\code{3 3 3 K K} & 3 & 2 & full house \\
+			\code{7 7 7 K 2} & 3 & 1 & three of a kind \\
+			\code{K K 7 7 A} & 2 & 2 & two pair \\
+			\code{A A 7 4 2} & 2 & 1 & pair \\
+			\code{A Q 7 4 2} & 1 & 1 & nothing (high card, or straight/flush) \\
+			\bottomrule
+		\end{tabular}
+	\end{tabulka}
+
+	The conditions are evaluated from the strongest category and the first one satisfied applies:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}rP{46mm}LP{32mm}@{}}
+			\toprule
+			Number & Category & Condition & Example \\
+			\midrule
+			8 & \code{HAND_STRAIGHT_FLUSH} & \code{straight && flush} & \code{9S 8S 7S 6S 5S} \\
+			7 & \code{HAND_FOUR_OF_A_KIND} & \code{first_sz == 4} & \code{9S 9H 9D 9C 2S} \\
+			6 & \code{HAND_FULL_HOUSE} & \code{first_sz == 3 && second_sz == 2} & \code{3S 3H 3D KS KH} \\
+			5 & \code{HAND_FLUSH} & \code{flush} & \code{AS KS QS 9S 5S} \\
+			4 & \code{HAND_STRAIGHT} & \code{straight} & \code{9S 8H 7D 6C 5S} \\
+			3 & \code{HAND_THREE_OF_A_KIND} & \code{first_sz == 3} & \code{7S 7H 7D KS 2H} \\
+			2 & \code{HAND_TWO_PAIR} & \code{first_sz == 2 && second_sz == 2} & \code{KS KH 7D 7C AS} \\
+			1 & \code{HAND_PAIR} & \code{first_sz == 2} & \code{AS AH 7D 4C 2S} \\
+			0 & \code{HAND_HIGH_CARD} & otherwise & \code{AS QH 7D 4C 2S} \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	The order matters in three places:
+
+	\begin{itemize}
+		\item \textbf{Straight flush must be first.} It has both \code{flush} and \code{straight}, otherwise it would be evaluated only as a flush.
+		\item \textbf{Full house before three of a kind.} Both have \code{first_sz == 3}.
+		\item \textbf{Two pair before a pair.} Both have \code{first_sz == 2}.
+	\end{itemize}
+
+	A royal flush is the highest straight flush and needs no separate category, the distinction would be only cosmetic.
+
+	\subsubsection{Assembling into one number}
+
+	\begin{lstlisting}[language=C]
+static int pack(hand_category_t category, const int ranks_ordered[5]) {
+    int score = (int)category;
+
+    for (int i = 0; i < 5; i++)
+        score = (score << RANK_BITS) | ranks_ordered[i];
+    return score;
+}
+\end{lstlisting}
+
+	Every card rank (1--14) fits into 4 bits, i.e. into one hexadecimal digit. The number is assembled as in the decimal system, where appending the digit 7 after 23 is $23 \cdot 10 + 7$. Instead of multiplying by ten it shifts by 4 bits and instead of addition it uses \code{|}, because the lower 4 bits are zero after the shift.
+
+	Example: two pair \code{K K 7 7 A} (category 2).
+
+	\begin{tabulka}
+		\begin{tabular}{@{}lll@{}}
+			\toprule
+			Step & Operation & \code{score} in hexadecimal \\
+			\midrule
+			start & \code{score = 2} & \code{0x2} \\
+			i = 0 & \code{<< 4, | 13} (K) & \code{0x2D} \\
+			i = 1 & \code{<< 4, | 13} (K) & \code{0x2DD} \\
+			i = 2 & \code{<< 4, | 7} & \code{0x2DD7} \\
+			i = 3 & \code{<< 4, | 7} & \code{0x2DD77} \\
+			i = 4 & \code{<< 4, | 14} (A) & \code{0x2DD77E} \\
+			\bottomrule
+		\end{tabular}
+	\end{tabulka}
+
+	When comparing the numbers, the highest digit decides, on a tie the next one. Poker combinations are compared the same way:
+
+	\begin{lstlisting}
+0x2DD77E   K K 7 7 A
+0x2DD77C   K K 7 7 Q     equal up to the last digit, E > C, the ace wins
+
+0x6333DD   full house 3 3 3 K K   (category 6)
+0x5EDC95   flush A K Q 9 5        (category 5)
+           first digit 6 > 5, the rest no longer decides
+\end{lstlisting}
+
+	The suit of the cards does not get into the number, in poker it does not decide the strength. The largest possible score is a royal flush \code{0x8EDCBA}, approximately 9.4 million (24 bits), so it fits into \code{int} with room to spare. The score is always non-negative, so a negative value can mean that the player does not compete for the pot.
+
+	\subsection{Splitting the pots}
+
+	\code{pot_split} gets for every seat the total contribution to the hand (\code{total}) and the score (\code{score}, negative means folded or left). It returns the winnings (\code{won}). The main and side pots are not kept during betting, they are created only here:
+
+	\begin{enumerate}
+		\item The smallest non-zero remaining contribution among the competitors is found (\code{min_share}). If there is none, done.
+		\item At most \code{min_share} is taken from every seat, also from the folded ones. The sum forms one pot.
+		\item The seats that did not fold and still had something to contribute compete for the pot.
+		\item The pot is paid to the best score and the process continues with step 1 with the remaining contributions.
+	\end{enumerate}
+
+	\subsubsection{Example with three players}
+
+	The room has blinds 5/10 and the seat order \code{ann}, \code{bob}, \code{cid}. The dealer is \code{cid}, the small blind \code{ann}, the big blind \code{bob}. The stacks before the hand are 101, 1500 and 1399.
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{14mm}LP{40mm}@{}}
+			\toprule
+			Round & Moves & Contributions (\code{ann} / \code{bob} / \code{cid}) \\
+			\midrule
+			preflop & blinds 5 and 10, \code{cid} \code{RAISE 30}, \code{ann} \code{RAISE 101} (all-in), \code{bob} \code{CALL}, \code{cid} \code{CALL} & 101 / 101 / 101 \\
+			flop & \code{bob} \code{RAISE 199}, \code{cid} \code{CALL} & 101 / 300 / 300 \\
+			turn & \code{bob} \code{CHECK}, \code{cid} \code{CHECK} & 101 / 300 / 300 \\
+			river & \code{bob} \code{CHECK}, \code{cid} \code{CHECK}, showdown follows & 101 / 300 / 300 \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	The board is \code{AS KD 9C 5H 2D}:
+
+	\begin{tabulka}
+		\begin{tabular}{@{}llll@{}}
+			\toprule
+			Player & Cards & Best five & Score \\
+			\midrule
+			\code{ann} & \code{AH QC} & pair of aces, \code{A A K Q 9} & \code{0x1EEDC9} \\
+			\code{bob} & \code{AD QS} & pair of aces, \code{A A K Q 9} & \code{0x1EEDC9} \\
+			\code{cid} & \code{KS JC} & pair of kings, \code{K K A J 9} & \code{0x1DDEB9} \\
+			\bottomrule
+		\end{tabular}
+	\end{tabulka}
+
+	The course of \code{pot_split}:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{20mm}P{17mm}P{26mm}P{28mm}L@{}}
+			\toprule
+			Pot & \code{min_share} & Size & Competing & Payout \\
+			\midrule
+			main & 101 & $3 \times 101 = 303$ & \code{ann}, \code{bob}, \code{cid} & tie: \code{ann} 152, \code{bob} 151 \\
+			side pot & 199 & $2 \times 199 = 398$ & \code{bob}, \code{cid} & \code{bob} 398 \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	The contribution of \code{ann} is only 101, so she does not compete for the side pot, even though she has an equally strong combination as \code{bob}. The server sends:
+
+	\begin{lstlisting}
+PKR;HandEndMsg;1;ann:152,bob:549;ann:AHQC,bob:ADQS,cid:KSJC
+\end{lstlisting}
+
+	\subsubsection{Indivisible remainder}
+
+	\begin{lstlisting}[language=C]
+const int share = pot / winners;   // how much every winner gets
+int odd = pot % winners;           // remainder after division
+...
+won[i] += share + odd;
+odd = 0;
+\end{lstlisting}
+
+	Chips cannot be divided. In the example $303 / 2 = 151$ and 1 remains. The winners are walked from the seat left of the dealer, the first one gets \code{share + odd} and the remainder is zeroed, the others get only \code{share}. Here the dealer is \code{cid} and the first one to his left is \code{ann}. The \code{+=} operator is necessary, because one seat can win more pots, like \code{bob} in the example.
+
+	\subsubsection{Folded players and an uncalled bet}
+
+	A folded player contributes to the pots but does not win. Their contribution can be smaller than \code{min_share}, so the minimum of the two values is taken. For example A contributed 50 and folded, B has 300, C 100 (all-in) and D 300. The first pot is $50 + 3 \times 100 = 350$ for B, C and D, the second $2 \times 200 = 400$ for B and D. The last pot also takes over any remainder of the folded contributions.
+
+	Returning an uncalled bet needs no special code. The part of a contribution that nobody called forms a pot with a single competitor, who wins it back.
+
+	\subsection{Exception for two players}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{34mm}LL@{}}
+			\toprule
+			& Three or more players & Two players (heads-up) \\
+			\midrule
+			Small blind & first left of the dealer & dealer \\
+			Big blind & next after the small blind & the other player \\
+			Before the flop starts & player left of the big blind & dealer (small blind) \\
+			Before the flop acts last & big blind & big blind \\
+			After the flop starts & first player left of the dealer & big blind \\
+			After the flop acts last & dealer & dealer \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	According to the usual rule, with two players the dealer would be the big blind. They would act last both before the flop and after it and would have the advantage of position in all rounds. The exception keeps the usual principle: the big blind acts last before the flop and the dealer after the flop.
+
+	In the code the exception is only the choice of the small blind in \code{start_hand}. The big blind is always the next active seat, before the flop play starts after the big blind and after the flop after the dealer. For two players the correct order follows by itself.
+
+	\section{Client}
+
+	\subsection{Two threads and two queues}
+
+	The client runs in two threads. Each does different work and they share no data except two queues and one flag:
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{28mm}LL@{}}
+			\toprule
+			& Main thread & Network thread \\
+			\midrule
+			Code & Tk (\code{mainloop}), \code{gui.py}, \code{session.py}, \code{game_model.py} & \code{ServerConnection.run_network_thread} \\
+			May & change widgets and the client state & use the socket \\
+			Must not & wait for the network & touch the widgets or the client state \\
+			Lifetime & the whole run of the program & one connection, every recovery attempt has a new thread \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	\begin{itemize}
+		\item \code{lines_to_send} -- the main thread puts finished lines into it (\code{send_message}), the network thread sends them.
+		\item \code{events} -- the network thread puts events into it (\code{ConnectionEvent}), the main thread processes them.
+		\item \code{stop_requested} (\code{threading.Event}) -- the main thread uses it to request the end of the connection.
+	\end{itemize}
+
+	The \code{queue.Queue} queues have locking built in, so the client needs no locks of its own. Both sides read a queue with \code{get_nowait}, which does not wait, and \code{put} into an unbounded queue does not wait either. The main thread thus never waits for the network one.
+
+	\newpage
+
+	The loop of the network thread (\code{exchange_lines_until_stopped}):
+
+	\begin{lstlisting}
+while True:
+    send all lines from lines_to_send
+    is stop_requested set?                 → end, the socket is closed
+    recv() with a timeout of 0.1 s
+        timeout:  silence longer than 15 s?  → lost event, otherwise again
+        error or 0 bytes                     → lost event
+        data:     lines → decode → message / invalid_message event
+\end{lstlisting}
+
+	\begin{itemize}
+		\item The thread cannot wait on the socket and on the queue at the same time. Therefore \code{recv()} waits at most 0.1 s (\code{RECV_POLL_S}) and between the waits the thread sends what has been added to the queue. Sending is thus delayed by at most 0.1 s.
+		\item The same timeout is used to measure the silence of the server. When no complete line comes for more than 15 s, the thread reports a lost connection.
+		\item The network thread answers \code{PingMsg} by itself, it puts \code{PongMsg} into \code{lines_to_send}. The reply to a ping therefore does not depend on whether the main thread keeps up.
+		\item The \code{events} queue is owned by the session and passed to every new connection. Events of an old connection that are still left in the queue are recognized by \code{process_connection_events} by the reference to the connection and discarded.
+		\item When the window is closed, the session sets \code{stop_requested} and waits at most 1 s for the thread to end (\code{join}), so that it manages to send \code{CorrectQuitMsg}. The thread is a \emph{daemon}, so it does not keep the process alive even if it does not manage to end.
+	\end{itemize}
+
+	\subsection{Refreshing the window: \texttt{poll\_session}}
+
+	Tk may change widgets only from the main thread and the network thread cannot wake the window in any way. The main thread therefore asks the network by itself: \code{PokerWindow.poll_session} is scheduled with \code{after()} every 50 ms (\code{SESSION_POLL_MS}). One call does this:
+
+	\begin{enumerate}
+		\item \code{session.process_connection_events()} takes all events from the \code{events} queue and processes them. Then it possibly starts another connection recovery attempt (\code{continue_recovery}). It returns whether something changed.
+		\item The window builds the tuple \code{(state, notice, len(pending_requests))} and compares it with the one it displayed last (\code{shown_status}).
+		\item If an event came or the tuple differs, it shows the screen for the state (\code{show_screen_for_state}) and calls its \code{refresh_from_session}.
+		\item It always refreshes the information bar and, on the game screen, the turn text. Both contain a countdown that changes even without messages.
+		\item The next call is scheduled in the \code{finally} block, so the loop does not stop running even after an exception. The exception is logged by \code{report_callback_exception} and the window keeps running.
+	\end{enumerate}
+
+	The tuple in step 2 catches changes that were caused not by the network, but by the user. A click sends a request and adds a record to \code{pending_requests}, so the buttons must be greyed out. An incorrectly entered amount changes \code{notice}. In both cases no event comes in step 1, yet the window is redrawn.
+
+	The whole screen is always redrawn, not only what changed. It is simpler and with one redraw per message it does not matter. Redrawing would break three things, so they are handled separately:
+
+	\begin{itemize}
+		\item The amount for \emph{Raise to} is prefilled only once per turn (\code{prefilled_turn}), otherwise what the user is just typing would be overwritten.
+		\item Only new lines are added to the event log, so that it does not scroll.
+		\item In the list of rooms the selected room stays selected even after the list is refreshed.
+	\end{itemize}
+
+	The same loop also handles the timing of connection recovery, so the client has no other timer or thread. At most 50 ms pass between the arrival of a message and its display.
+
+	\chapter{Conclusion}
+
+	The result is a server in C and a graphical client in Python, which allow playing No-Limit Texas Hold'em with 2 to 9 players in several independent rooms. Both applications handle multiple games in a row without a restart, short-term and long-term outages, and invalid data.
+
+\end{document}
