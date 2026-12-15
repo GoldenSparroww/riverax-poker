@@ -136,43 +136,76 @@ bottom=30mm,
 	\chapter{Directory overview}
 
 	\begin{lstlisting}
-dokumentace.pdf
-README.md               short guide to running the applications
-server_src/
-    Makefile
-    rooms.conf          sample room configuration
-    src/
-        main.c          start, signals, module initialization
-        arg/            command line arguments
-        config/         constants, default values, room file
-        net/            sockets, poll() loop, message line format
-        session/        state machine, message dispatching, players
-        lobby/          rooms
-        game/           course of the game, betting, pots
-        engine/         cards, deck, hand evaluation
-        log/            logging to the console and a file
-        helper/         time, number conversion
-        debug/          debug modes of the engine
-client_src/
-    Makefile
-    setup_dev.sh        environment setup on Linux (called by Makefile)
-    setup_dev.ps1       environment setup on Windows (called by Makefile)
-    main.py             arguments, log, starting the window
-    gui.py              window and screens
-    session.py          client state, requests, connection recovery
-    game_model.py       table data
-    connection.py       TCP connection and network thread
-    protocol.py         building, checking and converting messages
+Makefile                    build, tests and cleanup of the whole project
+README.md                   short guide to running the applications
+app/
+    server/
+        rooms.conf          sample room configuration
+        src/
+            main.c          start, signals, module initialization
+            arg/            command line arguments
+            config/         constants, default values, room file
+            net/            sockets, poll() loop, message line format
+            session/        state machine, message dispatching, players
+            lobby/          rooms
+            game/           course of the game, betting, pots
+            engine/         cards, deck, hand evaluation
+            log/            logging to the console and a file
+            helper/         time, number conversion
+            debug/          debug modes of the engine
+    client/
+        main.py             arguments, log, starting the window
+        gui.py              window and screens
+        session.py          client state, requests, connection recovery
+        game_model.py       table data
+        connection.py       TCP connection and network thread
+        protocol.py         building, checking and converting messages
+scripts/
+    setup_venv.sh           .venv setup on Linux (called by Makefile)
+    setup_venv.ps1          .venv setup on Windows (called by Makefile)
+tests/                      integration tests (pytest)
+    server/
+    client/
+docs/
+    en/                     assignment, documentation, state diagram
+        design/             protocol design and decisions about the rules
+        figures/            figures for the documentation
+    cz/                     the same in Czech
 \end{lstlisting}
+
+	All commands in this chapter are run from the root of the repository. The result of the build is created in the \code{dist/} folder, which is not part of the repository:
+
+	\begin{lstlisting}
+dist/
+    riverax_server          compiled server
+    client/                 copy of the client
+        .venv/              virtual environment of the client
+\end{lstlisting}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{42mm}L@{}}
+			\toprule
+			Command & Meaning \\
+			\midrule
+			\code{make build} & build the server and the client into \code{dist/} (same as plain \code{make}) \\
+			\code{make build-server} & compile only the server, the result is \code{app/server/bin/riverax_server} \\
+			\code{make build-client} & set up only the client in \code{dist/client/} \\
+			\code{make test} & compile the server and run the tests (own environment \code{tests/.venv}) \\
+			\code{make test-valgrind} & the same, the server runs under valgrind \\
+			\code{make clear} & delete the build results, \code{dist/} and both virtual environments \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	The server can be built only on Linux. On Windows \code{make build-client} and \code{make clear} work, targets that include the server end with a message.
 
 	\section{Building and running the server}
 
 	Requirements: Linux, GNU Make and the gcc compiler with C11 support (developed with gcc 13.3). The server uses no libraries other than the C standard library and POSIX.
 
 	\begin{lstlisting}
-cd server_src
-make
-./riverax_server
+make build
+./dist/riverax_server
 \end{lstlisting}
 
 	All parameters are optional:
@@ -199,13 +232,12 @@ make
 
 	\section{Setting up and running the client}
 
-	The client is not compiled. \code{make} only prepares the virtual environment \code{.venv} with Python 3.10. It uses the \code{uv} tool for that, which it downloads to the home directory if needed, so the first setup may require an internet connection. Administrator rights are not needed.
+	The client is not compiled. \code{make build-client} (on Linux also as part of \code{make build}) only copies its files to \code{dist/client/} and prepares the virtual environment \code{.venv} with Python 3.10 there. It uses the \code{uv} tool for that, which it downloads to the home directory if needed, so the first setup may require an internet connection. Administrator rights are not needed.
 
 	\begin{lstlisting}
-cd client_src
-make
-./.venv/bin/python main.py              # Linux
-./.venv/Scripts/python.exe main.py      # Windows
+make build-client
+./dist/client/.venv/bin/python ./dist/client/main.py              # Linux
+./dist/client/.venv/Scripts/python.exe ./dist/client/main.py      # Windows
 \end{lstlisting}
 
 	Windows needs GNU Make and PowerShell. The optional parameters \code{--host}, \code{--port} and \code{--nick} prefill the login screen, \code{--log-file} sets the log file (the default is \code{client_<pid>.log}).
@@ -1633,7 +1665,7 @@ static int pack(hand_category_t category, const int ranks_ordered[5]) {
 		\end{tabularx}
 	\end{tabulka}
 
-	The contribution of \code{ann} is only 101, so she does not compete for the side pot, even though she has an equally strong combination as \code{bob}. The server sends:
+	The contribution of \code{ann} is only 101, so this player does not compete for the side pot, even with a combination as strong as that of \code{bob}. The server sends:
 
 	\begin{lstlisting}
 PKR;HandEndMsg;1;ann:152,bob:549;ann:AHQC,bob:ADQS,cid:KSJC
@@ -1649,7 +1681,7 @@ won[i] += share + odd;
 odd = 0;
 \end{lstlisting}
 
-	Chips cannot be divided. In the example $303 / 2 = 151$ and 1 remains. The winners are walked from the seat left of the dealer, the first one gets \code{share + odd} and the remainder is zeroed, the others get only \code{share}. Here the dealer is \code{cid} and the first one to his left is \code{ann}. The \code{+=} operator is necessary, because one seat can win more pots, like \code{bob} in the example.
+	Chips cannot be divided. In the example $303 / 2 = 151$ and 1 remains. The winners are walked from the seat left of the dealer, the first one gets \code{share + odd} and the remainder is zeroed, the others get only \code{share}. Here the dealer is \code{cid} and the first seat to the left is \code{ann}. The \code{+=} operator is necessary, because one seat can win more pots, like \code{bob} in the example.
 
 	\subsubsection{Folded players and an uncalled bet}
 

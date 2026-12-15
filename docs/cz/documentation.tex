@@ -136,43 +136,76 @@ bottom=30mm,
 	\chapter{Přehled adresáře}
 
 	\begin{lstlisting}
-dokumentace.pdf
-README.md               stručný návod ke spuštění
-server_src/
-    Makefile
-    rooms.conf          ukázková konfigurace místností
-    src/
-        main.c          start, signály, inicializace modulů
-        arg/            argumenty příkazové řádky
-        config/         konstanty, výchozí hodnoty, soubor s místnostmi
-        net/            sockety, smyčka s poll(), formát řádku zprávy
-        session/        stavový automat, rozdělování zpráv, hráči
-        lobby/          místnosti
-        game/           průběh hry, sázení, poty
-        engine/         karty, balíček, hodnocení kombinací
-        log/            záznam do konzole a souboru
-        helper/         čas, převod čísel
-        debug/          ladicí režimy enginu
-client_src/
-    Makefile
-    setup_dev.sh        příprava prostředí na Linuxu (volá Makefile)
-    setup_dev.ps1       příprava prostředí na Windows (volá Makefile)
-    main.py             argumenty, log, spuštění okna
-    gui.py              okno a obrazovky
-    session.py          stav klienta, požadavky, obnova spojení
-    game_model.py       data stolu
-    connection.py       TCP spojení a síťové vlákno
-    protocol.py         skládání, kontrola a převod zpráv
+Makefile                    překlad, testy a úklid celého projektu
+README.md                   stručný návod ke spuštění
+app/
+    server/
+        rooms.conf          ukázková konfigurace místností
+        src/
+            main.c          start, signály, inicializace modulů
+            arg/            argumenty příkazové řádky
+            config/         konstanty, výchozí hodnoty, soubor s místnostmi
+            net/            sockety, smyčka s poll(), formát řádku zprávy
+            session/        stavový automat, rozdělování zpráv, hráči
+            lobby/          místnosti
+            game/           průběh hry, sázení, poty
+            engine/         karty, balíček, hodnocení kombinací
+            log/            záznam do konzole a souboru
+            helper/         čas, převod čísel
+            debug/          ladicí režimy enginu
+    client/
+        main.py             argumenty, log, spuštění okna
+        gui.py              okno a obrazovky
+        session.py          stav klienta, požadavky, obnova spojení
+        game_model.py       data stolu
+        connection.py       TCP spojení a síťové vlákno
+        protocol.py         skládání, kontrola a převod zpráv
+scripts/
+    setup_venv.sh           příprava .venv na Linuxu (volá Makefile)
+    setup_venv.ps1          příprava .venv na Windows (volá Makefile)
+tests/                      integrační testy (pytest)
+    server/
+    client/
+docs/
+    cz/                     zadání, dokumentace, stavový diagram
+        design/             návrh protokolu a rozhodnutí o pravidlech
+        figures/            obrázky do dokumentace
+    en/                     totéž v angličtině
 \end{lstlisting}
+
+	Všechny příkazy v této kapitole se spouští z kořene repozitáře. Výsledek překladu vzniká ve složce \code{dist/}, která není součástí repozitáře:
+
+	\begin{lstlisting}
+dist/
+    riverax_server          přeložený server
+    client/                 kopie klienta
+        .venv/              virtuální prostředí klienta
+\end{lstlisting}
+
+	\begin{tabulka}
+		\begin{tabularx}{\textwidth}{@{}P{42mm}L@{}}
+			\toprule
+			Příkaz & Význam \\
+			\midrule
+			\code{make build} & sestavit server i klienta do \code{dist/} (stejné jako samotné \code{make}) \\
+			\code{make build-server} & přeložit jen server, výsledek je \code{app/server/bin/riverax_server} \\
+			\code{make build-client} & připravit jen klienta v \code{dist/client/} \\
+			\code{make test} & přeložit server a spustit testy (vlastní prostředí \code{tests/.venv}) \\
+			\code{make test-valgrind} & totéž, server běží pod nástrojem valgrind \\
+			\code{make clear} & smazat výsledky překladu, \code{dist/} a obě virtuální prostředí \\
+			\bottomrule
+		\end{tabularx}
+	\end{tabulka}
+
+	Server lze přeložit jen na Linuxu. Na Windows funguje \code{make build-client} a \code{make clear}, cíle zahrnující server skončí hláškou.
 
 	\section{Překlad a spuštění serveru}
 
 	Požadavky: Linux, GNU Make a překladač gcc s podporou C11 (vyvíjeno s gcc 13.3). Jiné knihovny než standardní C a POSIX server nepoužívá.
 
 	\begin{lstlisting}
-cd server_src
-make
-./riverax_server
+make build
+./dist/riverax_server
 \end{lstlisting}
 
 	Všechny parametry jsou nepovinné:
@@ -199,13 +232,12 @@ make
 
 	\section{Příprava a spuštění klienta}
 
-	Klient se nepřekládá. \code{make} pouze připraví virtuální prostředí \code{.venv} s Pythonem 3.10. Používá k tomu nástroj \code{uv}, který v případě potřeby stáhne do domovského adresáře, první příprava proto může vyžadovat připojení k internetu. Práva správce potřeba nejsou.
+	Klient se nepřekládá. \code{make build-client} (na Linuxu i jako součást \code{make build}) pouze zkopíruje jeho soubory do \code{dist/client/} a připraví tam virtuální prostředí \code{.venv} s Pythonem 3.10. Používá k tomu nástroj \code{uv}, který v případě potřeby stáhne do domovského adresáře, první příprava proto může vyžadovat připojení k internetu. Práva správce potřeba nejsou.
 
 	\begin{lstlisting}
-cd client_src
-make
-./.venv/bin/python main.py              # Linux
-./.venv/Scripts/python.exe main.py      # Windows
+make build-client
+./dist/client/.venv/bin/python ./dist/client/main.py              # Linux
+./dist/client/.venv/Scripts/python.exe ./dist/client/main.py      # Windows
 \end{lstlisting}
 
 	Na Windows je potřeba GNU Make a PowerShell. Nepovinné parametry \code{--host}, \code{--port} a \code{--nick} předvyplní přihlašovací obrazovku, \code{--log-file} určuje soubor s logem (výchozí je \code{client_<pid>.log}).
